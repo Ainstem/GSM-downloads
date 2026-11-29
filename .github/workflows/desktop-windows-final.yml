@@ -130,7 +130,7 @@ jobs:
         \ -Recurse\nCopy-Item docs dist/docs -Recurse\nCopy-Item vendor/obs-source/COPYING\
         \ dist/OBS-COPYING.txt\nCopy-Item vendor/obs-source.tar.gz dist/OBS-31.0.4-Sources.tar.gz\n\
         New-Item -ItemType Directory -Force dist/source | Out-Null\ngit archive --format=zip\
-        \ --output=dist/source/GSM-source.zip HEAD\nCompress-Archive dist/* dist/GSM-Windows-x64-0.15.0-alpha.zip\n"
+        \ --output=dist/source/GSM-source.zip HEAD\nCompress-Archive dist/* dist/GSM-Windows-x64-0.15.1-alpha.zip\n"
     - shell: pwsh
       run: 'choco install innosetup --no-progress -y
 
@@ -254,7 +254,7 @@ jobs:
         -Wait -PassThru -RedirectStandardOutput $versionFile
 
         if ($versionCheck.ExitCode -ne 0 -or (Get-Content $versionFile -Raw).Trim()
-        -ne ''GSM 0.15.0-alpha'') { throw ''A revisão Windows instalada não corresponde
+        -ne ''GSM 0.15.1-alpha'') { throw ''A revisão Windows instalada não corresponde
         à correção'' }
 
         $env:QT_QPA_PLATFORM = ''offscreen''
@@ -300,7 +300,7 @@ jobs:
         retention-days: 1
         compression-level: 0
         if-no-files-found: error
-        path: source/dist-installer/GSM-Setup-0.15.0-alpha.exe
+        path: source/dist-installer/GSM-Setup-0.15.1-alpha.exe
     timeout-minutes: 100
     defaults:
       run:
