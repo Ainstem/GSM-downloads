@@ -1,0 +1,37 @@
+name: Publish independently validated desktop installers
+on:
+  push:
+    branches: [main]
+    paths: [desktop-publish-request.json]
+permissions:
+  contents: write
+  actions: read
+concurrency:
+  group: update-channel
+  cancel-in-progress: false
+jobs:
+  publish:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - name: Validate candidate provenance and successful platform jobs
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 test-desktop-candidates.py && python3 verify-desktop-candidates.py
+      - uses: actions/download-artifact@v4
+        with:
+          name: gsm-desktop-linux-46244699595
+          run-id: 46244699595
+          github-token: ${{ github.token }}
+          path: installers
+      - uses: actions/download-artifact@v4
+        with:
+          name: gsm-desktop-windows-46245951873
+          run-id: 46245951873
+          github-token: ${{ github.token }}
+          path: installers
+      - name: Publish all validated files before updating the channel
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 publish-desktop.py
