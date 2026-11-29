@@ -127,6 +127,7 @@ jobs:
 
         GSM Android 0.4.0 alpha
 
+        Aviso automático de nova versão ao abrir o app e ao retornar após uma longa ausência.
         Atualização em Ajustes > Sobre e atualizações: download em cache privado, SHA-256,
         pacote, versão e assinatura verificados antes da confirmação de instalação do Android.
         A primeira instalação desta versão é manual; as próximas poderão ser feitas pelo app.

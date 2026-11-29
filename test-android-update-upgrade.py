@@ -40,7 +40,6 @@ try:
     Path('update-preserve-test.txt').write_text('owned-emulator-data-preserved')
     call('adb','push','update-preserve-test.txt','/data/local/tmp/update-preserve-test.txt')
     call('adb','shell','cp','/data/local/tmp/update-preserve-test.txt','/data/data/app.gsm.mobile/files/update-preserve-test.txt')
-    assert tap('Ajustes') and scroll_tap('Sobre e atualizações') and scroll_tap('Buscar atualizações')
     assert tap('Baixar atualização',60),'Public feed did not offer higher signed release'
     assert tap('Instalar atualização',150),'Real streaming APK download/verification did not finish'
     assert tap('Allow from this source',30),'Android per-app unknown-source permission did not open'
@@ -64,7 +63,7 @@ try:
     else:raise AssertionError('Upgraded app did not recognize itself as current')
     call('adb','shell','screencap','-p','/sdcard/update-complete.png')
     call('adb','pull','/sdcard/update-complete.png','android-update-complete.png')
-    print('PASS: official feed -> actual APK streamed -> size/SHA/signature/version verification -> per-app source permission -> Android confirmation -> version4 installed -> private app data and guest setup preserved -> subsequent check current.',flush=True)
+    print('PASS: automatic startup notice -> official feed -> actual APK streamed -> size/SHA/signature/version verification -> per-app source permission -> Android confirmation -> version4 installed -> private app data and guest setup preserved -> subsequent check current.',flush=True)
 except Exception:
     call('adb','shell','screencap','-p','/sdcard/update-failed.png',check=False)
     call('adb','pull','/sdcard/update-failed.png','android-update-failed.png',check=False)

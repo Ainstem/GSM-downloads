@@ -52,7 +52,7 @@ elif sys.argv[1]=='sign':
         key=Path(d)/'release.jks';key.write_bytes(base64.b64decode(private['keystore_base64'],validate=True));key.chmod(0o600)
         env=dict(os.environ,GSM_ANDROID_SIGN_PASSWORD=private['store_password'])
         subprocess.run([str(sdk/'apksigner'),'sign','--ks',str(key),'--ks-key-alias',private['alias'],'--ks-pass','env:GSM_ANDROID_SIGN_PASSWORD','--key-pass','env:GSM_ANDROID_SIGN_PASSWORD','--out','GSM-Android-instrumentation.apk','source/mobile/android/app/build/outputs/apk/androidTest/release/app-release-androidTest.apk'],env=env,check=True)
-    manifest_feed={'versionName':'0.4.0','versionCode':4,'url':'https://github.com/Ainstem/GSM-downloads/releases/download/android-v0.4.0-alpha/'+output,'size':Path(output).stat().st_size,'sha256':digest,'notes':'Atualização pelo próprio Android, com download verificado e confirmação do sistema. Biblioteca sincronizada e compartilhamento pelo Android, sem chat.'}
+    manifest_feed={'versionName':'0.4.0','versionCode':4,'url':'https://github.com/Ainstem/GSM-downloads/releases/download/android-v0.4.0-alpha/'+output,'size':Path(output).stat().st_size,'sha256':digest,'notes':'Aviso de atualização ao abrir o Android, download verificado e confirmação do sistema. Presets proporcionais e contraste adaptativo. Biblioteca sincronizada e compartilhamento pelo Android, sem chat.'}
     Path('android-update.json').write_text(json.dumps(manifest_feed,indent=2)+'\n')
     Path('android-private-build.json').unlink();print('Release signature, package, native ABIs and embedded bundle verified. APK SHA256:',digest)
 else:raise ValueError('Unknown operation')
