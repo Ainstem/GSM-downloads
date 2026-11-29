@@ -1,0 +1,29 @@
+name: Stop superseded owned validations
+on:
+  push:
+    branches: [main]
+    paths: [cancel-superseded-request.json]
+permissions:
+  actions: write
+  contents: read
+jobs:
+  stop:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@v4
+      - name: Cancel only explicitly superseded owned runs
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          python3 - <<'PY'
+          import json,os,subprocess
+          from pathlib import Path
+          r=json.loads(Path('cancel-superseded-request.json').read_text())
+          assert os.environ['GITHUB_REPOSITORY']=='Ainstem/GSM-downloads'
+          for run in r['runs']:
+              assert isinstance(run,int)
+              path=f'repos/Ainstem/GSM-downloads/actions/runs/{run}'
+              info=json.loads(subprocess.check_output(['gh','api',path],text=True))
+              if info['status']!='completed':subprocess.run(['gh','api','--method','POST',path+'/cancel'],check=True)
+          PY
