@@ -52,8 +52,7 @@ try:
         time.sleep(2)
     else:raise AssertionError('Android did not install the official versionCode4')
     assert call('adb','shell','cat','/data/data/app.gsm.mobile/files/update-preserve-test.txt').strip()=='owned-emulator-data-preserved'
-    call('adb','shell','am','force-stop','app.gsm.mobile')
-    call('adb','shell','am','start','-n','app.gsm.mobile/.MainActivity')
+    assert tap('Open',45),'Android did not finish installation and expose Open'
     assert tap('Ajustes',45),'Upgraded app did not retain guest setup and open normally'
     assert scroll_tap('Sobre e atualizações') and scroll_tap('Buscar atualizações')
     until=time.monotonic()+40
@@ -61,6 +60,9 @@ try:
         if 'Seu GSM está atualizado.' in ET.tostring(dump(),encoding='unicode'):break
         time.sleep(1)
     else:raise AssertionError('Upgraded app did not recognize itself as current')
+    call('adb','shell','am','force-stop','app.gsm.mobile')
+    call('adb','shell','am','start','-n','app.gsm.mobile/.MainActivity')
+    assert tap('Ajustes',45),'Guest setup was not retained across a normal restart'
     call('adb','shell','screencap','-p','/sdcard/update-complete.png')
     call('adb','pull','/sdcard/update-complete.png','android-update-complete.png')
     print('PASS: automatic startup notice -> official feed -> actual APK streamed -> size/SHA/signature/version verification -> per-app source permission -> Android confirmation -> version4 installed -> private app data and guest setup preserved -> subsequent check current.',flush=True)
@@ -69,5 +71,5 @@ except Exception:
     call('adb','pull','/sdcard/update-failed.png','android-update-failed.png',check=False)
     try:Path('android-update-failed-ui.xml').write_text(ET.tostring(dump(),encoding='unicode'))
     except Exception:pass
-    call('adb','logcat','-d','-s','AndroidRuntime:E',check=False)
+    print(call('adb','logcat','-d','-s','AndroidRuntime:E',check=False),flush=True)
     raise

@@ -9,5 +9,6 @@
     "real APK download and verification",
     "Android permission and installation confirmation",
     "same-key upgrade preserves app data"
-  ]
+  ],
+  "verification_revision": "Use the Android installer Open button before verifying guest preferences and a second normal restart"
 }

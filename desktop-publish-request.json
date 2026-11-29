@@ -1,20 +1,20 @@
 {
-  "version": "0.15.1-alpha",
-  "source_commit": "7fc2fe9a69fb8d59195a44013700f08966739cc1",
+  "version": "0.15.2-alpha",
+  "source_commit": "2e88cdf5dc417382904cd33d813aaeeac19b18c4",
   "candidates": {
     "linux": {
-      "run_id": 46251087230,
-      "request_commit": "3a31ebbe2dd923340a30a9e45b7e55453f3255e7",
+      "run_id": 46253426534,
+      "request_commit": "d026bb649abb655712e592aa61242964819dc920",
       "request_file": "desktop-final-request.json",
-      "source_commit": "7fc2fe9a69fb8d59195a44013700f08966739cc1",
-      "source_sha256": "af89d40dce91170e44632fb3ba1f2792503f40b128dd96e1da39ebf7cedf5c32"
+      "source_commit": "2e88cdf5dc417382904cd33d813aaeeac19b18c4",
+      "source_sha256": "3d72b6875f9fd5831fb42b431db043eee5d297f4656fd66853e68ee203db41c5"
     },
     "windows": {
-      "run_id": 46251087230,
-      "request_commit": "3a31ebbe2dd923340a30a9e45b7e55453f3255e7",
+      "run_id": 46253426534,
+      "request_commit": "d026bb649abb655712e592aa61242964819dc920",
       "request_file": "desktop-final-request.json",
-      "source_commit": "7fc2fe9a69fb8d59195a44013700f08966739cc1",
-      "source_sha256": "af89d40dce91170e44632fb3ba1f2792503f40b128dd96e1da39ebf7cedf5c32"
+      "source_commit": "2e88cdf5dc417382904cd33d813aaeeac19b18c4",
+      "source_sha256": "3d72b6875f9fd5831fb42b431db043eee5d297f4656fd66853e68ee203db41c5"
     }
   }
 }
