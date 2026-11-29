@@ -40,13 +40,14 @@ jobs:
       env:
         CI: '1'
         EXPO_NO_TELEMETRY: '1'
+        GSM_UPDATE_INSTRUMENTATION: '1'
       run: npx expo prebuild --clean --platform android --no-install && python tests/check_android_permissions.py
     - name: Build bundled release
       working-directory: source/mobile/android
       env:
         CI: '1'
         EXPO_NO_TELEMETRY: '1'
-      run: ./gradlew :gsm-capture:testReleaseUnitTest assembleRelease -PreactNativeArchitectures=armeabi-v7a,arm64-v8a,x86_64
+      run: ./gradlew :gsm-capture:testReleaseUnitTest assembleRelease assembleReleaseAndroidTest -PreactNativeArchitectures=armeabi-v7a,arm64-v8a,x86_64
         --no-daemon --max-workers=2
     - name: Sign and validate release
       run: python3 build-android.py sign
@@ -87,16 +88,21 @@ jobs:
         emulator-boot-timeout: 300
         emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim
           -camera-back none -camera-front none
-        script: python source/mobile/tests/android_smoke.py GSM-Android-0.3.0-alpha.apk
-    - name: Keep owned emulator diagnostics when validation fails
-      if: failure()
+        script: |
+          python source/mobile/tests/android_smoke.py GSM-Android-0.4.0-alpha.apk
+          adb install -r GSM-Android-instrumentation.apk
+          adb shell appops set app.gsm.mobile REQUEST_INSTALL_PACKAGES allow
+          adb shell am instrument -w app.gsm.mobile.test/androidx.test.runner.AndroidJUnitRunner | tee android-update-instrumentation.txt
+          python source/mobile/tests/android_update_smoke.py
+    - name: Keep owned emulator diagnostics
+      if: always()
       continue-on-error: true
       uses: actions/upload-artifact@v4
       with:
         name: gsm-android-validation-${{ github.run_id }}
         retention-days: 1
         if-no-files-found: ignore
-        path: 'GSM-Android-0.3.0-alpha.apk
+        path: 'GSM-Android-0.4.0-alpha.apk
 
           SHA256SUMS-Android.txt
 
@@ -109,13 +115,22 @@ jobs:
 
           android-memory.txt
 
+          android-update-instrumentation.txt
+
+          android-update.json
+
           '
     - name: Publish validated Android APK
       env:
         GH_TOKEN: ${{ github.token }}
       run: 'cat > android-release-notes.md <<''NOTES''
 
-        GSM Android 0.3.0 alpha
+        GSM Android 0.4.0 alpha
+
+        Atualização em Ajustes > Sobre e atualizações: download em cache privado, SHA-256,
+        pacote, versão e assinatura verificados antes da confirmação de instalação do Android.
+        A primeira instalação desta versão é manual; as próximas poderão ser feitas pelo app.
+        Não instala durante captura. Sem serviço de atualização ou consulta periódica em segundo plano.
 
 
         Sem chat ou conversas integradas. Compartilhamento de arquivos pelo Android.
@@ -140,13 +155,15 @@ jobs:
 
         NOTES
 
-        if gh release view android-v0.3.0-alpha --repo "$GITHUB_REPOSITORY" >/dev/null
+        if gh release view android-v0.4.0-alpha --repo "$GITHUB_REPOSITORY" >/dev/null
         2>&1; then echo ''Release already exists; refusing replacement.''; exit 1;
         fi
 
-        gh release create android-v0.3.0-alpha GSM-Android-0.3.0-alpha.apk SHA256SUMS-Android.txt
-        --repo "$GITHUB_REPOSITORY" --title ''GSM Android 0.3.0 alpha'' --notes-file
+        gh release create android-v0.4.0-alpha GSM-Android-0.4.0-alpha.apk SHA256SUMS-Android.txt android-update.json
+        --repo "$GITHUB_REPOSITORY" --title ''GSM Android 0.4.0 alpha'' --notes-file
         android-release-notes.md --prerelease --latest=false
+
+        python3 publish-android-feed.py
 
         '
     - name: Remove transient signing material
