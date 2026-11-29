@@ -1,0 +1,104 @@
+name: Validate Linux with regenerated host ABI bindings
+'on':
+  push:
+    branches:
+    - main
+    paths:
+    - desktop-linux-runtime-request.json
+permissions:
+  contents: write
+concurrency:
+  group: gsm-linux-runtime-restore-015
+  cancel-in-progress: true
+jobs:
+  linux:
+    permissions:
+      contents: write
+    runs-on: ubuntu-24.04
+    steps:
+    - uses: actions/checkout@v4
+    - name: Receive encrypted checksum-pinned source
+      working-directory: .
+      env:
+        GH_TOKEN: ${{ github.token }}
+        GSM_DESKTOP_REQUEST_FILE: desktop-linux-runtime-request.json
+      run: 'python -m pip -q install cryptography==46.0.3
+
+        python receive-desktop-transfer.py
+
+        python fetch-desktop-source.py fetch'
+    - run: sudo apt-get update && sudo apt-get install --no-install-recommends -y
+        ninja-build libssl-dev libgl1-mesa-dev libxkbcommon-dev libxcb-cursor0 libasound2t64
+        ffmpeg xvfb xauth libgl1-mesa-dri libxkbcommon-x11-0 libxcb-icccm4 libxcb-keysyms1
+        libxcb-xinerama0 patchelf
+    - uses: actions/cache@v4
+      id: media-runtime
+      with:
+        path: source/vendor/linux-runtime
+        key: linux-media-ubuntu24-${{ hashFiles('source/packaging/prepare-linux-runtime.sh',
+          'source/packaging/bundle-linux-libraries.py', 'source/packaging/fetch-linux-sources.py',
+          'source/packaging/media-tool.sh', 'source/packaging/patch-linux-runtime.py',
+          'source/packaging/patch-gsr-niri.py', 'source/packaging/bind-platform-libs.sh')
+          }}
+    - name: Restore unchanged checksum-verified Linux capture runtime and sources
+      if: steps.media-runtime.outputs.cache-hit != 'true'
+      working-directory: .
+      run: python3 restore-linux-runtime.py
+    - uses: jurplel/install-qt-action@v4
+      with:
+        version: 6.8.3
+        modules: qtmultimedia
+        cache: true
+    - run: cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
+    - run: cmake --build build --parallel 2
+    - run: python3 tests/test_linux_installer.py
+    - run: python3 tests/test_media_loader.py
+    - run: python3 tests/test_localization.py
+    - run: python3 tests/test_private_validation.py
+    - run: ctest --test-dir build --output-on-failure
+      env:
+        QT_QPA_PLATFORM: offscreen
+        QT_QUICK_BACKEND: software
+    - name: Verify bounded software video and compositor session ownership
+      run: dbus-run-session -- xvfb-run -a -s '-screen 0 1920x1080x24' env QT_QPA_PLATFORM=xcb
+        QT_QUICK_BACKEND=software GSM_TEST_PRIVATE_DBUS=1 ./build/gsm-app-tests softwareVideoSurfacePaintsDecodedFrames
+        niriMonitorSessionOwnsSelectedOutputAndReleasesOnStop connectedMicrophonesAreListedWithFallbackAndReadableLabels
+        trashRetentionAndMarkersSurviveRestart
+    - name: Exercise editor and replay controls with rendered video
+      run: xvfb-run -a -s '-screen 0 1920x1080x24' env -u QT_QUICK_BACKEND QT_QPA_PLATFORM=xcb
+        QSG_RHI_BACKEND=opengl LIBGL_ALWAYS_SOFTWARE=1 ./build/gsm-app-tests embeddedAppearanceAndLanguageChangesWorkAtMinimumSize
+        monitorShortcutSavesImmediatelyWithoutOpeningASelectorWindow manualRecordingUsesHeaderAndPrintButtonEditsShortcut
+        libraryCardsFollowSelectedTheme timelineDragSeekAndReopeningSameClipKeepAValidSelection
+        replayCardsEditInPlaceAndSettingsRemainClickable screenshotSavesPngSeparatelyAndRegionSelectionCanBeCancelledOrCropped
+        regionSelectionGestureSavesOnlyTheDraggedArea deletionReleasesTheLastClipAndMenusHaveUsableWidth
+    - run: ./packaging/package-linux.sh
+    - name: Verify bundled media tools without system installations
+      run: python3 tests/test_linux_package.py dist/GSM-Linux-x86_64-alpha
+    - name: Verify packaged Linux app opens
+      run: ./dist/GSM-Linux-x86_64-alpha/GSM --smoke-test
+      env:
+        QT_QPA_PLATFORM: offscreen
+        QT_QUICK_BACKEND: software
+    - name: Verify packaged Linux TLS and public update channel
+      run: ./dist/GSM-Linux-x86_64-alpha/GSM --network-self-test
+    - uses: actions/upload-artifact@v4
+      continue-on-error: true
+      if: always()
+      with:
+        retention-days: 1
+        name: GSM-Linux-validation-logs
+        path: source/build/Testing/Temporary/*.log
+        if-no-files-found: ignore
+    - uses: actions/upload-artifact@v4
+      with:
+        name: gsm-desktop-linux-${{ github.run_id }}
+        retention-days: 1
+        compression-level: 0
+        if-no-files-found: error
+        path: 'source/dist/GSM-Linux-x86_64-0.15.0-alpha.run
+
+          source/dist/GSM-Linux-Media-Sources-0.15.0-alpha.tar.gz'
+    timeout-minutes: 100
+    defaults:
+      run:
+        working-directory: source

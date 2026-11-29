@@ -22,12 +22,19 @@ with tempfile.TemporaryDirectory() as d:
       prefix='GSM-Linux-x86_64-alpha/capture/'
       if not entry.name.startswith(prefix) or entry.name==prefix:continue
       entry.name=entry.name[len(prefix):]
+      # Host ABI links are intentionally regenerated for the new machine.
+      if entry.issym() and entry.linkname.startswith('/'):
+       assert entry.name.startswith('lib/'),'Unexpected absolute link outside ABI library bindings'
+       continue
+      if entry.name=='.platform-libs-ready':continue
       archive.extract(entry,runtime,filter='data')
   else:
    with tarfile.open(path,mode='r:gz') as archive:
     for entry in archive:
      assert entry.name=='sources' or entry.name.startswith('sources/'),'Unexpected source path'
      archive.extract(entry,runtime,filter='data')
+import subprocess
+subprocess.run(['bash',str(runtime/'bind-platform-libs.sh')],check=True)
 assert (runtime/'GSR-REVISION').read_text().strip()=='6da8168b693186a54e5ee7d0ecbd3a92a1127882'
 assert (runtime/'GSM-NIRI-NATIVE').read_text().strip()=='1'
 assert (runtime/'sources').is_dir() and (runtime/'bin/gpu-screen-recorder').is_file()
