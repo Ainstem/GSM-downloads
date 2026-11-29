@@ -1,7 +1,6 @@
 {
-  "source_commit": "ce573afae0114d8ff6ea43c94b4f62197d67f73d",
-  "source_sha256": "3ee162fc4c98550d9d214b8fdc27a90cde5d731d5376e1f5e888b9ba72fe0710",
+  "source_commit": "4f2d23180a7f983d7ddf8962927b34321ed86402",
+  "source_sha256": "d867b57d54a0c7275364f304ea7bfcd01e356f52e216c24bbba777246a19878c",
   "certificate_sha256": "ea397bc62e6186b95dd8ae1aeff51915300c08317d9caf426ab07bb6ebc4bfef",
-  "version": "0.2.0-alpha",
-  "request_id": "android02-userspace-media-3"
+  "version": "0.3.0-alpha"
 }

@@ -46,23 +46,29 @@ jobs:
       env:
         CI: '1'
         EXPO_NO_TELEMETRY: '1'
-      run: ./gradlew assembleRelease -PreactNativeArchitectures=armeabi-v7a,arm64-v8a,x86_64 --no-daemon --max-workers=2
+      run: ./gradlew assembleRelease -PreactNativeArchitectures=armeabi-v7a,arm64-v8a,x86_64
+        --no-daemon --max-workers=2
     - name: Sign and validate release
       run: python3 build-android.py sign
     - name: Prepare owned emulator
-      run: 'npm install --prefix "$RUNNER_TEMP/gsm-media-tools" --ignore-scripts --no-audit --no-fund @ffmpeg-installer/linux-x64@4.1.0
-        @ffprobe-installer/linux-x64@5.2.0
+      run: 'npm install --prefix "$RUNNER_TEMP/gsm-media-tools" --ignore-scripts --no-audit
+        --no-fund @ffmpeg-installer/linux-x64@4.1.0 @ffprobe-installer/linux-x64@5.2.0
 
-        chmod +x "$RUNNER_TEMP/gsm-media-tools/node_modules/@ffmpeg-installer/linux-x64/ffmpeg" "$RUNNER_TEMP/gsm-media-tools/node_modules/@ffprobe-installer/linux-x64/ffprobe"
+        chmod +x "$RUNNER_TEMP/gsm-media-tools/node_modules/@ffmpeg-installer/linux-x64/ffmpeg"
+        "$RUNNER_TEMP/gsm-media-tools/node_modules/@ffprobe-installer/linux-x64/ffprobe"
 
-        "$RUNNER_TEMP/gsm-media-tools/node_modules/@ffmpeg-installer/linux-x64/ffmpeg" -version
+        "$RUNNER_TEMP/gsm-media-tools/node_modules/@ffmpeg-installer/linux-x64/ffmpeg"
+        -version
 
-        "$RUNNER_TEMP/gsm-media-tools/node_modules/@ffprobe-installer/linux-x64/ffprobe" -version
+        "$RUNNER_TEMP/gsm-media-tools/node_modules/@ffprobe-installer/linux-x64/ffprobe"
+        -version
 
-        printf ''%s\n'' "$RUNNER_TEMP/gsm-media-tools/node_modules/@ffmpeg-installer/linux-x64" "$RUNNER_TEMP/gsm-media-tools/node_modules/@ffprobe-installer/linux-x64"
-        >> "$GITHUB_PATH"
+        printf ''%s\n'' "$RUNNER_TEMP/gsm-media-tools/node_modules/@ffmpeg-installer/linux-x64"
+        "$RUNNER_TEMP/gsm-media-tools/node_modules/@ffprobe-installer/linux-x64" >>
+        "$GITHUB_PATH"
 
-        echo ''KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"'' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+        echo ''KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"''
+        | sudo tee /etc/udev/rules.d/99-kvm4all.rules
 
         sudo udevadm control --reload-rules
 
@@ -79,8 +85,9 @@ jobs:
         ram-size: 2048M
         disable-animations: true
         emulator-boot-timeout: 300
-        emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none -camera-front none
-        script: python source/mobile/tests/android_smoke.py GSM-Android-0.2.0-alpha.apk
+        emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim
+          -camera-back none -camera-front none
+        script: python source/mobile/tests/android_smoke.py GSM-Android-0.3.0-alpha.apk
     - name: Keep owned emulator diagnostics when validation fails
       if: failure()
       continue-on-error: true
@@ -89,7 +96,7 @@ jobs:
         name: gsm-android-validation-${{ github.run_id }}
         retention-days: 1
         if-no-files-found: ignore
-        path: 'GSM-Android-0.2.0-alpha.apk
+        path: 'GSM-Android-0.3.0-alpha.apk
 
           SHA256SUMS-Android.txt
 
@@ -99,20 +106,49 @@ jobs:
 
           android-failed-ui.xml
 
+
+          android-memory.txt
+
           '
     - name: Publish validated Android APK
       env:
         GH_TOKEN: ${{ github.token }}
-      run: "python3 - <<'PY'\nfrom pathlib import Path\nPath('android-release-notes.md').write_text('GSM para Android — 0.2.0\
-        \ alpha\\n\\nTema GSM clássico, biblioteca de clipes e prints, álbuns, marcadores, lixeira, conversas e integração\
-        \ com a conta/nuvem GSM. Replay e gravação de tela nativos, com autorização do Android.\\n\\nAPK independente: não\
-        \ precisa de Expo Go ou de computador para abrir. Inclui ARM de 32/64 bits e x86_64. Instale o arquivo GSM-Android-0.2.0-alpha.apk.\\\
-        n\\nValidado em emulador Android 15: navegação, gravação/replay e print decodificados. Versão alpha para teste em\
-        \ aparelhos reais; não é uma publicação na Play Store. Álbuns e aparência são locais ao celular. A captura de áudio\
-        \ interno depende das permissões do aplicativo capturado.\\n')\nPY\nif gh release view android-v0.2.0-alpha --repo\
-        \ \"$GITHUB_REPOSITORY\" >/dev/null 2>&1; then\n  echo 'Android release already exists; refusing replacement.'\n \
-        \ exit 1\nfi\ngh release create android-v0.2.0-alpha GSM-Android-0.2.0-alpha.apk SHA256SUMS-Android.txt --repo \"\
-        $GITHUB_REPOSITORY\" --title 'GSM Android 0.2.0 alpha' --notes-file android-release-notes.md --prerelease --latest=false\n"
+      run: 'cat > android-release-notes.md <<''NOTES''
+
+        GSM Android 0.3.0 alpha
+
+
+        Sem chat ou conversas integradas. Compartilhamento de arquivos pelo Android.
+
+        Tema GSM vermelho por padrão; cinco presets com gradientes próprios e cartões
+        iguais aos pessoais.
+
+        Captura H.264/AAC em Nativo, 480p, 720p, 1080p, 1440p e 2160p, 30/60 FPS e
+        qualidade ajustável, sem ampliar a tela artificialmente.
+
+        Reprodução fora da lista virtualizada, com liberação do player ao sair.
+
+
+        Validado em emulador Android 15: gravação, replay, print, decodificação, abertura
+        repetida de clipe e compartilhamento do sistema sem envio.
+
+        APK independente para ARM32, ARM64 e x86_64. Atualiza a versão anterior com
+        a mesma assinatura.
+
+        Versão alpha para testes em aparelhos reais. O uso de RAM varia conforme aparelho,
+        captura e reprodução; não há garantia de teto de 100 MB.
+
+        NOTES
+
+        if gh release view android-v0.3.0-alpha --repo "$GITHUB_REPOSITORY" >/dev/null
+        2>&1; then echo ''Release already exists; refusing replacement.''; exit 1;
+        fi
+
+        gh release create android-v0.3.0-alpha GSM-Android-0.3.0-alpha.apk SHA256SUMS-Android.txt
+        --repo "$GITHUB_REPOSITORY" --title ''GSM Android 0.3.0 alpha'' --notes-file
+        android-release-notes.md --prerelease --latest=false
+
+        '
     - name: Remove transient signing material
       if: always()
       run: rm -f android-private-build.json
