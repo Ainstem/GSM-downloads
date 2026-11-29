@@ -1,8 +1,8 @@
 {
-  "versionName": "0.3.0",
-  "versionCode": 3,
-  "url": "https://github.com/Ainstem/GSM-downloads/releases/download/android-v0.3.0-alpha/GSM-Android-0.3.0-alpha.apk",
-  "size": 53346944,
-  "sha256": "9e20f2bb9600c21afe7fc469c3c60e29e0e957cdd3f32430dc3bcae10b1a61f5",
-  "notes": "Biblioteca sincronizada, captura nativa e compartilhamento pelo Android. Sem chat."
+  "versionName": "0.4.0",
+  "versionCode": 4,
+  "url": "https://github.com/Ainstem/GSM-downloads/releases/download/android-v0.4.0-alpha/GSM-Android-0.4.0-alpha.apk",
+  "size": 53371576,
+  "sha256": "880b3b3f80ce69baf02e42a40056d5a5a1c948e18634f76e5c4a55d9ae763bea",
+  "notes": "Aviso de atualiza\u00e7\u00e3o ao abrir o Android, download verificado e confirma\u00e7\u00e3o do sistema. Presets proporcionais e contraste adaptativo. Biblioteca sincronizada e compartilhamento pelo Android, sem chat."
 }
