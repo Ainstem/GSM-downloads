@@ -1,15 +1,15 @@
 {
-  "version": "0.15.0-alpha",
-  "release_title": "GSM 0.15.0 alpha",
-  "release_notes": "GSM 0.15.0 alpha\n\nSem chat integrado: o Discord serve somente para mostrar atividade. Compartilhe arquivos arrastando no PC ou pelo painel nativo no Android.\nCinco presets padrão com gradientes próprios, cartões compactos de mesmo tamanho e restauração completa de cores/fundo. Presets pessoais preservados.\nCaptura proporcional em Nativo, 480p, 720p, 1080p, 1440p e 2160p, com qualidade e bitrate ajustados ao perfil. Replay Windows em disco por padrão, com migração da preferência antiga na atualização, e conversão de vídeo por software otimizada. Cópias da nuvem podem ser baixadas para a biblioteca do PC, verificadas por SHA-256, sem substituir originais locais.\n\nValidação: testes de interface, captura real no Windows, vídeo decodificado, instalador/atualização, pacote Linux e bibliotecas incluídas. Os números de memória variam conforme sistema, captura e biblioteca; esta versão não promete um teto universal de 100 MB. No teste Linux local, cerca de 87 MiB proporcionais antes de abrir vídeo e 132 MiB reproduzindo 1080p60; cerca de 103 MiB após ciclos de abrir/fechar. A captura externa é contabilizada separadamente.\n\nFonte desktop validada: Linux 9fd5961c38d26b53f62aa4a5e2ea554600525ab1; Windows 2b881d86159c6d160818f7bdaec55ee5c3202e9c\n",
+  "version": "0.15.1-alpha",
+  "release_title": "GSM 0.15.1 alpha",
+  "release_notes": "GSM 0.15.1 alpha\n\nSem chat integrado: o Discord serve somente para mostrar atividade. Compartilhe arquivos arrastando no PC ou pelo painel nativo no Android.\nPerfil conectado com nome/foto preservados por conta. Contraste adaptativo para wallpapers claros e controles desativados. Aviso de atualização ao iniciar. Correção visual dos presets: prévias de ponta a ponta, cantos arredondados, contorno contínuo e faixa compacta com nome e cores. Cinco presets padrão e pessoais com o mesmo tamanho, conforme o visual aprovado. Restauração completa de cores/fundo. Presets pessoais preservados.\nCaptura proporcional em Nativo, 480p, 720p, 1080p, 1440p e 2160p, com qualidade e bitrate ajustados ao perfil. Replay Windows em disco por padrão, com migração da preferência antiga na atualização, e conversão de vídeo por software otimizada. Cópias da nuvem podem ser baixadas para a biblioteca do PC, verificadas por SHA-256, sem substituir originais locais.\n\nValidação: testes de interface, captura real no Windows, vídeo decodificado, instalador/atualização, pacote Linux e bibliotecas incluídas. Os números de memória variam conforme sistema, captura e biblioteca; esta versão não promete um teto universal de 100 MB. No teste Linux local, cerca de 87 MiB proporcionais antes de abrir vídeo e 132 MiB reproduzindo 1080p60; cerca de 103 MiB após ciclos de abrir/fechar. A captura externa é contabilizada separadamente.\n\nFonte desktop validada: Linux 7fc2fe9a69fb8d59195a44013700f08966739cc1; Windows 7fc2fe9a69fb8d59195a44013700f08966739cc1\n",
   "platforms": {
     "linux-x86_64": {
-      "url": "https://github.com/Ainstem/GSM-downloads/releases/download/v0.15.0-alpha/GSM-Linux-x86_64-0.15.0-alpha.run",
-      "sha256": "321daf976d2224bda520e46682d2ac772ce6d7bcae28fc925aedc196f0f841b7"
+      "url": "https://github.com/Ainstem/GSM-downloads/releases/download/v0.15.1-alpha/GSM-Linux-x86_64-0.15.1-alpha.run",
+      "sha256": "07a3a8fc98850a91e4322ebb6971d5dd06dde108668136da6583a068b6cb709d"
     },
     "windows-x64": {
-      "url": "https://github.com/Ainstem/GSM-downloads/releases/download/v0.15.0-alpha/GSM-Setup-0.15.0-alpha.exe",
-      "sha256": "214f10f2aa2054da3f8dabd92d15ccf8cd5f5f517deae55975e4f05acab47c73"
+      "url": "https://github.com/Ainstem/GSM-downloads/releases/download/v0.15.1-alpha/GSM-Setup-0.15.1-alpha.exe",
+      "sha256": "843b72a97b56d833096cc52f7054975ac2f924908cfe9dce54c63108df628043"
     }
   }
 }
