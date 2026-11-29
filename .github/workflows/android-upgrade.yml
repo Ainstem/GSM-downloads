@@ -1,0 +1,70 @@
+name: Validate GSM Android in-app upgrade
+permissions:
+  contents: write
+concurrency:
+  group: gsm-android-upgrade-proof
+  cancel-in-progress: true
+'on':
+  push:
+    branches:
+    - main
+    paths:
+    - android-update-validation-request.json
+jobs:
+  upgrade:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+    - uses: actions/checkout@v4
+    - name: Receive encrypted signing material for ephemeral owned fixture
+      env:
+        GH_TOKEN: ${{ github.token }}
+      run: 'python3 -m venv /tmp/gsm-transfer-env
+
+        /tmp/gsm-transfer-env/bin/pip -q install cryptography==46.0.3
+
+        /tmp/gsm-transfer-env/bin/python receive-android-transfer.py'
+    - uses: actions/setup-java@v4
+      with:
+        distribution: temurin
+        java-version: '17'
+    - uses: android-actions/setup-android@v3
+      with:
+        packages: platform-tools platforms;android-36 build-tools;36.0.0
+    - name: Prepare exact same-key earlier-version test fixture
+      run: python3 prepare-android-update-fixture.py
+    - name: Enable owned emulator acceleration
+      run: 'echo ''KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"''
+        | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+
+        sudo udevadm control --reload-rules
+
+        sudo udevadm trigger --name-match=kvm'
+    - name: Validate real in-app download and Android-confirmed upgrade
+      uses: reactivecircus/android-emulator-runner@v2
+      with:
+        api-level: 35
+        arch: x86_64
+        target: google_apis
+        cores: 2
+        ram-size: 2048M
+        disable-animations: true
+        emulator-boot-timeout: 300
+        emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim
+          -camera-back none -camera-front none
+        script: python3 test-android-update-upgrade.py
+    - name: Preserve owned UI diagnostics
+      if: always()
+      continue-on-error: true
+      uses: actions/upload-artifact@v4
+      with:
+        name: gsm-android-upgrade-${{ github.run_id }}
+        retention-days: 1
+        if-no-files-found: ignore
+        path: 'android-update-*.png
+
+          android-update-*-ui.xml'
+    - name: Delete ephemeral credentials and baseline
+      if: always()
+      run: rm -f android-private-build.json GSM-baseline-test-only.apk baseline-unaligned.apk
+        baseline-aligned.apk
