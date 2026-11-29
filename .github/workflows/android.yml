@@ -46,7 +46,7 @@ jobs:
       env:
         CI: '1'
         EXPO_NO_TELEMETRY: '1'
-      run: ./gradlew assembleRelease -PreactNativeArchitectures=armeabi-v7a,arm64-v8a,x86_64
+      run: ./gradlew :gsm-capture:testReleaseUnitTest assembleRelease -PreactNativeArchitectures=armeabi-v7a,arm64-v8a,x86_64
         --no-daemon --max-workers=2
     - name: Sign and validate release
       run: python3 build-android.py sign
@@ -126,7 +126,7 @@ jobs:
         Captura H.264/AAC em Nativo, 480p, 720p, 1080p, 1440p e 2160p, 30/60 FPS e
         qualidade ajustável, sem ampliar a tela artificialmente.
 
-        Reprodução fora da lista virtualizada, com liberação do player ao sair.
+        Reprodução com versões de Media3 alinhadas e liberação do player ao sair. Replay em arquivos temporários para reduzir RAM.
 
 
         Validado em emulador Android 15: gravação, replay, print, decodificação, abertura
