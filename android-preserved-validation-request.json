@@ -1,0 +1,11 @@
+{
+  "source_commit": "d6add6fc5f29ae417fc49b4c9f0da05f8ca7a302",
+  "source_sha256": "319e285cfaecff977bf2d9a526d059d8db2651feac7e9ef79277a6fdfc61b4b1",
+  "version": "0.4.0-alpha",
+  "certificate_sha256": "ea397bc62e6186b95dd8ae1aeff51915300c08317d9caf426ab07bb6ebc4bfef",
+  "candidate_run_id": 46251087277,
+  "candidate_request_commit": "3a31ebbe2dd923340a30a9e45b7e55453f3255e7",
+  "candidate_source_commit": "7fc2fe9a69fb8d59195a44013700f08966739cc1",
+  "candidate_sha256": "880b3b3f80ce69baf02e42a40056d5a5a1c948e18634f76e5c4a55d9ae763bea",
+  "production_mobile_sha256": "2611bd8dd1281d98dfd58ed09e2b8c4179dd9754dbbbbee67165bfe9bb849233"
+}

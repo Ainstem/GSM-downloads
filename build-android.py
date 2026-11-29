@@ -2,7 +2,7 @@
 import base64,hashlib,json,os,subprocess,sys,tarfile,tempfile,urllib.request,zipfile
 from pathlib import Path,PurePosixPath
 from urllib.parse import urlparse
-request=json.loads(Path('android-build-request.json').read_text())
+request=json.loads(Path(os.environ.get('GSM_ANDROID_REQUEST_FILE','android-build-request.json')).read_text())
 private=json.loads(Path('android-private-build.json').read_text())
 if sys.argv[1]=='fetch':
     if urlparse(private['source_url']).hostname!='codeload.github.com':raise ValueError('Unexpected source host')

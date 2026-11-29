@@ -1,0 +1,178 @@
+name: Validate exact preserved Android 0.4 APK
+permissions:
+  contents: write
+concurrency:
+  group: gsm-android-release
+  cancel-in-progress: true
+jobs:
+  android:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+    - uses: actions/checkout@v4
+    - name: Receive protected build transfer
+      env:
+        GH_TOKEN: ${{ github.token }}
+      run: 'python3 -m venv /tmp/gsm-transfer-env
+
+        /tmp/gsm-transfer-env/bin/pip -q install cryptography==46.0.3
+
+        /tmp/gsm-transfer-env/bin/python receive-android-transfer.py
+
+        python3 build-android.py fetch
+
+        '
+    - name: Restore exact original signed Android candidate
+      uses: actions/download-artifact@v4
+      with:
+        name: gsm-android-validation-46251087277
+        run-id: 46251087277
+        github-token: ${{ github.token }}
+        path: .
+    - uses: actions/setup-node@v4
+      with:
+        node-version: '22'
+    - uses: actions/setup-java@v4
+      with:
+        distribution: temurin
+        java-version: '17'
+    - uses: android-actions/setup-android@v3
+      with:
+        packages: platform-tools platforms;android-36 build-tools;36.0.0
+    - uses: gradle/actions/setup-gradle@v4
+    - name: Verify unchanged production source and candidate identity
+      run: python3 verify-preserved-android-04.py
+    - run: npm ci && npm run typecheck && npm test
+      working-directory: source/mobile
+    - name: Generate Android project and check permissions
+      working-directory: source/mobile
+      env:
+        CI: '1'
+        EXPO_NO_TELEMETRY: '1'
+        GSM_UPDATE_INSTRUMENTATION: '1'
+      run: npx expo prebuild --clean --platform android --no-install && python tests/check_android_permissions.py
+    - name: Compile only corrected test instrumentation
+      working-directory: source/mobile/android
+      env:
+        CI: '1'
+        EXPO_NO_TELEMETRY: '1'
+      run: ./gradlew :app:assembleReleaseAndroidTest -PreactNativeArchitectures=armeabi-v7a,arm64-v8a,x86_64
+        --no-daemon --max-workers=2
+    - name: Verify unchanged production APK and sign test code
+      run: 'python3 verify-preserved-android-04.py --apk-only
+
+        python3 sign-android-instrumentation.py'
+    - name: Prepare owned emulator
+      run: 'npm install --prefix "$RUNNER_TEMP/gsm-media-tools" --ignore-scripts --no-audit
+        --no-fund @ffmpeg-installer/linux-x64@4.1.0 @ffprobe-installer/linux-x64@5.2.0
+
+        chmod +x "$RUNNER_TEMP/gsm-media-tools/node_modules/@ffmpeg-installer/linux-x64/ffmpeg"
+        "$RUNNER_TEMP/gsm-media-tools/node_modules/@ffprobe-installer/linux-x64/ffprobe"
+
+        "$RUNNER_TEMP/gsm-media-tools/node_modules/@ffmpeg-installer/linux-x64/ffmpeg"
+        -version
+
+        "$RUNNER_TEMP/gsm-media-tools/node_modules/@ffprobe-installer/linux-x64/ffprobe"
+        -version
+
+        printf ''%s\n'' "$RUNNER_TEMP/gsm-media-tools/node_modules/@ffmpeg-installer/linux-x64"
+        "$RUNNER_TEMP/gsm-media-tools/node_modules/@ffprobe-installer/linux-x64" >>
+        "$GITHUB_PATH"
+
+        echo ''KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"''
+        | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+
+        sudo udevadm control --reload-rules
+
+        sudo udevadm trigger --name-match=kvm
+
+        '
+    - name: Test navigation, decoded replay and print on Android
+      uses: reactivecircus/android-emulator-runner@v2
+      with:
+        api-level: 35
+        arch: x86_64
+        target: google_apis
+        cores: 2
+        ram-size: 2048M
+        disable-animations: true
+        emulator-boot-timeout: 300
+        emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim
+          -camera-back none -camera-front none
+        script: 'python source/mobile/tests/android_smoke.py GSM-Android-0.4.0-alpha.apk
+
+          adb install -r GSM-Android-instrumentation.apk
+
+          adb shell appops set app.gsm.mobile REQUEST_INSTALL_PACKAGES allow
+
+          adb shell am instrument -w app.gsm.mobile.test/androidx.test.runner.AndroidJUnitRunner
+          | tee android-update-instrumentation.txt
+
+          python source/mobile/tests/android_update_smoke.py
+
+          '
+    - name: Keep owned emulator diagnostics
+      if: always()
+      continue-on-error: true
+      uses: actions/upload-artifact@v4
+      with:
+        name: gsm-android-preserved-validation-${{ github.run_id }}
+        retention-days: 1
+        if-no-files-found: ignore
+        path: 'GSM-Android-0.4.0-alpha.apk
+
+          SHA256SUMS-Android.txt
+
+          android-*.png
+
+          android-replay-smoke.mp4
+
+          android-failed-ui.xml
+
+
+          android-memory.txt
+
+          android-update-instrumentation.txt
+
+          android-update.json
+
+          '
+    - name: Publish validated Android APK
+      env:
+        GH_TOKEN: ${{ github.token }}
+      run: "cat > android-release-notes.md <<'NOTES'\nGSM Android 0.4.0 alpha\nAviso\
+        \ autom\xE1tico de nova vers\xE3o ao abrir o app e ao retornar ap\xF3s uma\
+        \ longa aus\xEAncia. Atualiza\xE7\xE3o em Ajustes > Sobre e atualiza\xE7\xF5\
+        es: download em cache privado, SHA-256, pacote, vers\xE3o e assinatura verificados\
+        \ antes da confirma\xE7\xE3o de instala\xE7\xE3o do Android. A primeira instala\xE7\
+        \xE3o desta vers\xE3o \xE9 manual; as pr\xF3ximas poder\xE3o ser feitas pelo\
+        \ app. N\xE3o instala durante captura. Sem servi\xE7o de atualiza\xE7\xE3\
+        o ou consulta peri\xF3dica em segundo plano.\n\nSem chat ou conversas integradas.\
+        \ Compartilhamento de arquivos pelo Android.\nTema GSM vermelho por padr\xE3\
+        o; cinco presets com gradientes pr\xF3prios e cart\xF5es iguais aos pessoais.\n\
+        Captura H.264/AAC em Nativo, 480p, 720p, 1080p, 1440p e 2160p, 30/60 FPS e\
+        \ qualidade ajust\xE1vel, sem ampliar a tela artificialmente.\nReprodu\xE7\
+        \xE3o com vers\xF5es de Media3 alinhadas e libera\xE7\xE3o do player ao sair.\
+        \ Replay em arquivos tempor\xE1rios para reduzir RAM.\n\nValidado em emulador\
+        \ Android 15: grava\xE7\xE3o, replay, print, decodifica\xE7\xE3o, abertura\
+        \ repetida de clipe e compartilhamento do sistema sem envio.\nAPK independente\
+        \ para ARM32, ARM64 e x86_64. Atualiza a vers\xE3o anterior com a mesma assinatura.\n\
+        Vers\xE3o alpha para testes em aparelhos reais. O uso de RAM varia conforme\
+        \ aparelho, captura e reprodu\xE7\xE3o; n\xE3o h\xE1 garantia de teto de 100\
+        \ MB.\nNOTES\nif gh release view android-v0.4.0-alpha --repo \"$GITHUB_REPOSITORY\"\
+        \ >/dev/null 2>&1; then echo 'Release already exists; refusing replacement.';\
+        \ exit 1; fi\ngh release create android-v0.4.0-alpha GSM-Android-0.4.0-alpha.apk\
+        \ SHA256SUMS-Android.txt android-update.json --repo \"$GITHUB_REPOSITORY\"\
+        \ --title 'GSM Android 0.4.0 alpha' --notes-file android-release-notes.md\
+        \ --prerelease --latest=false\npython3 publish-android-feed.py\n"
+    - name: Remove transient signing material
+      if: always()
+      run: rm -f android-private-build.json
+'on':
+  push:
+    branches:
+    - main
+    paths:
+    - android-preserved-validation-request.json
+env:
+  GSM_ANDROID_REQUEST_FILE: android-preserved-validation-request.json

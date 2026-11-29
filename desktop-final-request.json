@@ -1,5 +1,5 @@
 {
-  "source_commit": "7fc2fe9a69fb8d59195a44013700f08966739cc1",
-  "source_sha256": "af89d40dce91170e44632fb3ba1f2792503f40b128dd96e1da39ebf7cedf5c32",
-  "version": "0.15.1-alpha"
+  "source_commit": "d6add6fc5f29ae417fc49b4c9f0da05f8ca7a302",
+  "source_sha256": "319e285cfaecff977bf2d9a526d059d8db2651feac7e9ef79277a6fdfc61b4b1",
+  "version": "0.15.2-alpha"
 }

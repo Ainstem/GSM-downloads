@@ -16,7 +16,7 @@ def decode(key,response,revision,fingerprint,source,source_only=False):
     return result
 
 def main():
-    repo=os.environ['GITHUB_REPOSITORY'];revision=os.environ['GITHUB_SHA'];request=json.loads(Path('android-build-request.json').read_text())
+    repo=os.environ['GITHUB_REPOSITORY'];revision=os.environ['GITHUB_SHA'];request=json.loads(Path(os.environ.get('GSM_ANDROID_REQUEST_FILE','android-build-request.json')).read_text())
     if repo!='Ainstem/GSM-downloads' or not re.fullmatch('[a-f0-9]{40}',revision):raise ValueError('Unexpected repository')
     headers={'Authorization':'Bearer '+os.environ['GH_TOKEN'],'Accept':'application/vnd.github+json','User-Agent':'GSM-Android-build'}
     def api(method,path,data=None):
