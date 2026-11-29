@@ -52,7 +52,6 @@ def lower_manifest(data, expected=4):
     return data
 with zipfile.ZipFile(path) as src,zipfile.ZipFile('baseline-unaligned.apk','w') as dst:
     for info in src.infolist():
-        if info.filename.startswith('META-INF/'):continue
         data=src.read(info.filename)
         dst.writestr(info,lower_manifest(data) if info.filename=='AndroidManifest.xml' else data)
 subprocess.run([str(sdk/'zipalign'),'-P','16','-f','4','baseline-unaligned.apk','baseline-aligned.apk'],check=True)

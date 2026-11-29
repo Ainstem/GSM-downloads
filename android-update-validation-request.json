@@ -3,6 +3,7 @@
   "apk_sha256": "880b3b3f80ce69baf02e42a40056d5a5a1c948e18634f76e5c4a55d9ae763bea",
   "production_source_commit": "7fc2fe9a69fb8d59195a44013700f08966739cc1",
   "scope": "owned-emulator-only",
+  "fixture_revision": "Only manifest versionCode changes; preserve all packaged runtime resources",
   "checks": [
     "automatic startup notice",
     "real APK download and verification",
