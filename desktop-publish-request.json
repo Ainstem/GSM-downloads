@@ -1,0 +1,20 @@
+{
+  "version": "0.15.0-alpha",
+  "source_commit": "2b881d86159c6d160818f7bdaec55ee5c3202e9c",
+  "candidates": {
+    "linux": {
+      "run_id": 46244699595,
+      "request_commit": "a42b29bd560b3ed45974de0fffaf044be1018767",
+      "request_file": "desktop-final-request.json",
+      "source_commit": "9fd5961c38d26b53f62aa4a5e2ea554600525ab1",
+      "source_sha256": "09a1633dd01fce8066cba3f59a078acd7ded2e923ffddbd072dda68e95346f05"
+    },
+    "windows": {
+      "run_id": 46245951873,
+      "request_commit": "0c1a4cef671fdd5f2d9917473bdc71ea45dcf345",
+      "request_file": "desktop-windows-final-request.json",
+      "source_commit": "2b881d86159c6d160818f7bdaec55ee5c3202e9c",
+      "source_sha256": "a72ae016fc79ba3e84f57d3897a742c0b4128ad84f7b0b21681f9c3f36c915a3"
+    }
+  }
+}
