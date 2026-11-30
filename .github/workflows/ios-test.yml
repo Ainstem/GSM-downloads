@@ -1,0 +1,131 @@
+name: Build and validate GSM iPhone test
+'on':
+  push:
+    branches: [main]
+    paths: [ios-build-request.json]
+permissions:
+  contents: write
+concurrency:
+  group: gsm-iphone-test-release
+  cancel-in-progress: true
+jobs:
+  iphone:
+    runs-on: macos-15
+    timeout-minutes: 90
+    env:
+      CI: '1'
+      EXPO_NO_TELEMETRY: '1'
+      GSM_IOS_BUILD_NUMBER: '1'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: {python-version: '3.12'}
+      - name: Receive encrypted source only
+        env: {GH_TOKEN: '${{ github.token }}'}
+        run: |
+          python3 -m venv /tmp/gsm-ios-transfer
+          /tmp/gsm-ios-transfer/bin/pip -q install cryptography==46.0.3
+          /tmp/gsm-ios-transfer/bin/python receive-ios-transfer.py
+          python3 fetch-ios-source.py fetch
+      - uses: actions/setup-node@v4
+        with: {node-version: '22'}
+      - uses: actions/setup-java@v4
+        with: {distribution: temurin, java-version: '21'}
+      - uses: maxim-lobanov/setup-xcode@v1
+        with: {xcode-version: latest-stable}
+      - name: Validate app code and package tooling
+        working-directory: source/mobile
+        run: |
+          npm ci
+          npm run typecheck
+          npm test
+          python3 -m unittest discover -s tests -p 'test_ios_ipa.py' -v
+          node scripts/sync-ios-shared.cjs
+      - name: Typecheck ReplayKit and Control Center with Apple SDK
+        working-directory: source/mobile
+        run: |
+          SDK="$(xcrun --sdk iphoneos --show-sdk-path)"
+          xcrun swiftc -swift-version 5 -typecheck -parse-as-library -application-extension -target arm64-apple-ios18.0 -sdk "$SDK" targets/gsm-broadcast/*.swift
+          xcrun swiftc -swift-version 5 -typecheck -parse-as-library -application-extension -target arm64-apple-ios18.0 -sdk "$SDK" targets/gsm-controls/*.swift targets/gsm-controls/_shared/*.swift
+          xcrun swiftc -swift-version 5 -typecheck -parse-as-library -target arm64-apple-ios15.1 -sdk "$SDK" targets/gsm-controls/_shared/*.swift
+      - name: Test real shared-store delivery, capture profiles and mixed AAC
+        working-directory: source/mobile
+        run: |
+          swiftc -D GSM_REPLAY_STORE_TESTS modules/gsm-capture/ios/ReplayStore.swift tests/replay_store_tests.swift -o /tmp/gsm-replay-store-tests
+          /tmp/gsm-replay-store-tests
+          swiftc targets/gsm-broadcast/CaptureEncodingProfile.swift tests/native/capture-profile.test.swift -o /tmp/gsm-profile-test
+          /tmp/gsm-profile-test
+          swiftc targets/gsm-broadcast/CaptureAudioMixer.swift tests/native/capture-audio-mixer.test.swift -o /tmp/gsm-audio-test
+          /tmp/gsm-audio-test
+      - name: Generate native iPhone project
+        working-directory: source/mobile
+        run: |
+          npx expo prebuild --platform ios --clean --no-install
+          cd ios
+          pod install
+      - name: Build offline physical iPhone application
+        working-directory: source/mobile
+        run: |
+          if ! xcodebuild -workspace ios/GSM.xcworkspace -scheme GSM -configuration Release -sdk iphoneos -destination 'generic/platform=iOS' -derivedDataPath ios-build CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO DEVELOPMENT_TEAM= COMPILER_INDEX_STORE_ENABLE=NO build > "$GITHUB_WORKSPACE/iphone-device-build.log" 2>&1; then
+            tail -150 "$GITHUB_WORKSPACE/iphone-device-build.log"
+            exit 1
+          fi
+      - name: Package ad-hoc signed IPA for free AltStore resigning
+        working-directory: source/mobile
+        run: |
+          python3 scripts/ios_ipa.py package --app ios-build/Build/Products/Release-iphoneos/GSM.app --output-dir "$GITHUB_WORKSPACE" --ios-version 18.0
+          python3 scripts/ios_ipa.py check "$GITHUB_WORKSPACE/GSM-iPhone-0.6.0-test.ipa" --ios-version 18.0
+      - name: Build owned iPhone simulator application
+        working-directory: source/mobile
+        run: |
+          if ! xcodebuild -workspace ios/GSM.xcworkspace -scheme GSM -configuration Release -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' -arch "$(uname -m)" -derivedDataPath ios-sim-build CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO DEVELOPMENT_TEAM= COMPILER_INDEX_STORE_ENABLE=NO build > "$GITHUB_WORKSPACE/iphone-simulator-build.log" 2>&1; then
+            tail -150 "$GITHUB_WORKSPACE/iphone-simulator-build.log"
+            exit 1
+          fi
+      - name: Preserve exact simulator binary for test retries
+        working-directory: source/mobile
+        run: ditto -c -k --sequesterRsrc --keepParent ios-sim-build/Build/Products/Release-iphonesimulator/GSM.app "$GITHUB_WORKSPACE/GSM-simulator-app.zip"
+      - name: Validate navigation on owned iPhone 14 simulator
+        run: |
+          python3 source/mobile/tests/ios_simulator.py boot source/mobile/ios-sim-build/Build/Products/Release-iphonesimulator/GSM.app
+          curl -fL --retry 3 https://github.com/mobile-dev-inc/Maestro/releases/download/cli-2.13.0/maestro.zip -o /tmp/maestro.zip
+          unzip -q /tmp/maestro.zip -d /tmp/gsm-maestro
+          /tmp/gsm-maestro/maestro/bin/maestro --device "$(cat iphone-simulator-udid.txt)" test source/mobile/tests/ios_smoke.yaml --format JUNIT --output iphone-ui-results.xml
+          xcrun simctl io "$(cat iphone-simulator-udid.txt)" screenshot iphone-final.png
+          python3 source/mobile/tests/ios_simulator.py inspect
+      - name: Keep iPhone build and validation diagnostics
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: gsm-iphone-test-${{ github.run_id }}
+          retention-days: 7
+          if-no-files-found: ignore
+          path: |
+            GSM-iPhone-0.6.0-test.ipa
+            GSM-iPhone-0.6.0-test.metadata.json
+            SHA256SUMS-iPhone.txt
+            GSM-simulator-app.zip
+            iphone-*.log
+            iphone-*.png
+            iphone-ui-results.xml
+            .maestro/tests/**
+      - name: Publish validated iPhone test package
+        env: {GH_TOKEN: '${{ github.token }}'}
+        run: |
+          cat > iphone-release-notes.md <<'NOTES'
+          Teste nativo do GSM para iPhone 14 com iOS 18 ou mais recente.
+
+          Instale pelo AltStore Classic usando sua conta Apple gratuita. O pacote usa assinatura ad-hoc apenas para preservar os recursos que o AltStore precisa reassinar; não instala diretamente pelo Safari e não foi publicado na App Store. Mantenha todas as extensões ao instalar. Contas gratuitas precisam renovar os apps a cada 7 dias.
+
+          Biblioteca, álbuns, temas GSM, importação, reprodução, recorte, compartilhamento do iOS e sincronização opcional da biblioteca. ReplayKit com gravação/replay, resolução/FPS/qualidade selecionados, duração personalizada de 15 segundos a 10 minutos, áudio do app e microfone misturados para reprodução comum. Controles GSM na Central de Controle para salvar, pausar/retomar e abrir gravação; iniciar transmissão exige confirmação do iOS.
+
+          Exportação MP4 sem recodificar o vídeo, armazenamento temporário em disco, recuperação de arquivos pendentes e som original de confirmação após salvamento. As verificações de compilação, armazenamento, áudio e interface foram automatizadas. Captura ReplayKit, assinatura gratuita e desempenho em jogos precisam da validação no iPhone físico. Apps podem bloquear captura de vídeo/áudio. Mudanças de orientação que não permitam preservar todos os quadros no MP4 são informadas.
+          NOTES
+          if gh release view ios-v0.6.0-test.1 --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            echo 'Refusing replacement of an existing tested iPhone package.'
+            exit 1
+          fi
+          gh release create ios-v0.6.0-test.1 GSM-iPhone-0.6.0-test.ipa GSM-iPhone-0.6.0-test.metadata.json SHA256SUMS-iPhone.txt --repo "$GITHUB_REPOSITORY" --title 'GSM iPhone 0.6.0 teste' --notes-file iphone-release-notes.md --prerelease --latest=false
+      - name: Remove temporary source-access material
+        if: always()
+        run: rm -f ios-private-build.json
