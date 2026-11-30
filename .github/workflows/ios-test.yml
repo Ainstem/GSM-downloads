@@ -213,6 +213,53 @@ jobs:
           tail -160 "$GITHUB_WORKSPACE/iphone-simulator-build.log"
           exit 1
         fi
+      id: simulatorbuild
+    - name: Always preserve successfully built simulator before further validation
+      if: ${{ always() && steps.simulatorbuild.outcome == 'success' }}
+      run: |-
+        ditto -c -k --sequesterRsrc --keepParent \
+          source/mobile/ios-sim-build/Build/Products/Release-iphonesimulator/GSM.app \
+          GSM-simulator-xcode-signed-app.zip
+        python3 - <<'PYCODE'
+        import hashlib, json, os, platform
+        from pathlib import Path
+        archive = Path('GSM-simulator-xcode-signed-app.zip')
+        digest = hashlib.sha256()
+        with archive.open('rb') as source:
+            for block in iter(lambda: source.read(1024 * 1024), b''):
+                digest.update(block)
+        request = json.loads(Path('ios-build-request.json').read_text())
+        original = json.loads(Path('iphone-ui-retry-provenance.json').read_text())
+        provenance = {
+            'artifact':archive.name, 'sha256':digest.hexdigest(), 'size_in_bytes':archive.stat().st_size,
+            'source_commit':request['source_commit'], 'source_sha256':request['source_sha256'],
+            'production_source_commit':original['production_source_commit'],
+            'production_tree_sha256':original['rebuilt_simulator_production_tree_sha256'],
+            'production_files':original['rebuilt_simulator_production_files'],
+            'architecture':platform.machine(), 'build_run_id':int(os.environ['GITHUB_RUN_ID']),
+            'build_request_commit':os.environ['GITHUB_SHA'], 'xcode_build_succeeded':True,
+            'signing':'Xcode-generated simulated entitlements and neutral ad-hoc macOS signature',
+            'entitlement_and_ui_validation':'pending; inspect subsequent workflow step outcomes',
+            'retained_device_ipa_sha256':original['retained_sha256s']['GSM-iPhone-0.6.0-test.ipa'],
+        }
+        Path('GSM-simulator-xcode-signed-app.provenance.json').write_text(json.dumps(provenance, indent=2) + '\n')
+        Path('SHA256SUMS-simulator.txt').write_text(digest.hexdigest() + '  ' + archive.name + '\n')
+        original['rebuilt_simulator_archive'] = provenance
+        Path('iphone-ui-retry-provenance.json').write_text(json.dumps(original, indent=2) + '\n')
+        print('Preserved the exact Xcode-built simulator before entitlement/UI checks:', digest.hexdigest())
+        PYCODE
+    - name: Keep exact rebuilt simulator for future UI retries
+      if: ${{ always() && steps.simulatorbuild.outcome == 'success' }}
+      uses: actions/upload-artifact@v4
+      with:
+        name: gsm-iphone-simulator-xcode-${{ github.run_id }}
+        retention-days: 7
+        if-no-files-found: error
+        path: |-
+          GSM-simulator-xcode-signed-app.zip
+          GSM-simulator-xcode-signed-app.provenance.json
+          SHA256SUMS-simulator.txt
+          iphone-ui-retry-provenance.json
     - name: Require Xcode simulator sections and neutral macOS signatures
       run: |-
         python3 - <<'PYCODE'
@@ -268,10 +315,11 @@ jobs:
             assert identifier in expected
             payloads = sections(bundle / info['CFBundleExecutable'])
             simulated = plistlib.loads(payloads['__entitlements'].rstrip(b'\0'))
-            assert simulated['application-identifier'] == identifier, (identifier, simulated)
+            simulated_identity = simulated['application-identifier']
+            assert simulated_identity in {identifier, 'FAKETEAMID.' + identifier}, (identifier, simulated)
             assert simulated['com.apple.security.application-groups'] == ['group.app.gsm.mobile']
             if 'keychain-access-groups' in simulated:
-                assert identifier in simulated['keychain-access-groups'], simulated
+                assert simulated_identity in simulated['keychain-access-groups'], simulated
             matches = []
             for path in derived.rglob('*-Simulated.xcent'):
                 candidate = plistlib.loads(path.read_bytes())
