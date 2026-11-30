@@ -40,10 +40,13 @@ jobs:
           'source/packaging/media-tool.sh', 'source/packaging/patch-linux-runtime.py',
           'source/packaging/patch-gsr-niri.py', 'source/packaging/bind-platform-libs.sh')
           }}
-    - name: Restore unchanged checksum-verified Linux capture runtime and sources
+    - name: Build updated bounded audio capture runtime and corresponding sources
       if: steps.media-runtime.outputs.cache-hit != 'true'
-      working-directory: .
-      run: python3 restore-linux-runtime.py
+      run: |
+        sudo sed -i 's/Types: deb$/Types: deb deb-src/' /etc/apt/sources.list.d/ubuntu.sources
+        sudo apt-get update
+        sudo apt-get install -y grim meson pkg-config libavcodec-dev libavformat-dev libavutil-dev libswresample-dev libavfilter-dev libx11-dev libxcomposite-dev libxrandr-dev libxfixes-dev libxdamage-dev libpulse-dev libva-dev libdrm-dev libwayland-dev libcap-dev libdbus-1-dev libpipewire-0.3-dev libspa-0.2-dev libspa-0.2-modules libpipewire-0.3-modules pipewire-bin libvulkan-dev dpkg-dev patchelf
+        ./packaging/prepare-linux-runtime.sh
     - uses: jurplel/install-qt-action@v4
       with:
         version: 6.8.3
@@ -95,9 +98,9 @@ jobs:
         retention-days: 1
         compression-level: 0
         if-no-files-found: error
-        path: 'source/dist/GSM-Linux-x86_64-0.16.1-alpha.run
+        path: 'source/dist/GSM-Linux-x86_64-0.16.2-alpha.run
 
-          source/dist/GSM-Linux-Media-Sources-0.16.1-alpha.tar.gz'
+          source/dist/GSM-Linux-Media-Sources-0.16.2-alpha.tar.gz'
     timeout-minutes: 100
     defaults:
       run:
@@ -221,7 +224,7 @@ jobs:
         \ -Recurse\nCopy-Item docs dist/docs -Recurse\nCopy-Item vendor/obs-source/COPYING\
         \ dist/OBS-COPYING.txt\nCopy-Item vendor/obs-source.tar.gz dist/OBS-31.0.4-Sources.tar.gz\n\
         New-Item -ItemType Directory -Force dist/source | Out-Null\ngit archive --format=zip\
-        \ --output=dist/source/GSM-source.zip HEAD\nCompress-Archive dist/* dist/GSM-Windows-x64-0.16.1-alpha.zip\n"
+        \ --output=dist/source/GSM-source.zip HEAD\nCompress-Archive dist/* dist/GSM-Windows-x64-0.16.2-alpha.zip\n"
     - shell: pwsh
       run: 'choco install innosetup --no-progress -y
 
@@ -345,7 +348,7 @@ jobs:
         -Wait -PassThru -RedirectStandardOutput $versionFile
 
         if ($versionCheck.ExitCode -ne 0 -or (Get-Content $versionFile -Raw).Trim()
-        -ne ''GSM 0.16.1-alpha'') { throw ''A revisão Windows instalada não corresponde
+        -ne ''GSM 0.16.2-alpha'') { throw ''A revisão Windows instalada não corresponde
         à correção'' }
 
         $env:QT_QPA_PLATFORM = ''offscreen''
@@ -391,7 +394,7 @@ jobs:
         retention-days: 1
         compression-level: 0
         if-no-files-found: error
-        path: source/dist-installer/GSM-Setup-0.16.1-alpha.exe
+        path: source/dist-installer/GSM-Setup-0.16.2-alpha.exe
     timeout-minutes: 100
     defaults:
       run:
