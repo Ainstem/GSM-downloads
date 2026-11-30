@@ -2,18 +2,10 @@
 import base64,hashlib,json,os,subprocess,urllib.request,time
 from pathlib import Path
 request=json.loads(Path('desktop-publish-request.json').read_text());version=request['version'];repo='Ainstem/GSM-downloads';tag='v'+version
-assert os.environ['GITHUB_REPOSITORY']==repo and version=='0.15.2-alpha'
-notes='''GSM 0.15.2 alpha
-
-Sem chat integrado: o Discord serve somente para mostrar atividade. Compartilhe arquivos arrastando no PC ou pelo painel nativo no Android.
-Perfil conectado com nome/foto preservados por conta. Contraste adaptativo para wallpapers claros e controles desativados. Aviso de atualização ao iniciar e ao retornar após longa ausência. Texto adaptativo também no editor e em toda a confirmação da atualização. Correção visual dos presets: prévias de ponta a ponta, cantos arredondados, contorno contínuo e faixa compacta com nome e cores. Cinco presets padrão e pessoais com o mesmo tamanho, conforme o visual aprovado. Restauração completa de cores/fundo. Presets pessoais preservados.
-Captura proporcional em Nativo, 480p, 720p, 1080p, 1440p e 2160p, com qualidade e bitrate ajustados ao perfil. Replay Windows em disco por padrão, com migração da preferência antiga na atualização, e conversão de vídeo por software otimizada. Cópias da nuvem podem ser baixadas para a biblioteca do PC, verificadas por SHA-256, sem substituir originais locais.
-
-Validação: testes de interface, captura real no Windows, vídeo decodificado, instalador/atualização, pacote Linux e bibliotecas incluídas. Os números de memória variam conforme sistema, captura e biblioteca; esta versão não promete um teto universal de 100 MB. Como referência, na medição Linux local da base 0.15.0, cerca de 87 MiB proporcionais antes de abrir vídeo e 132 MiB reproduzindo 1080p60; cerca de 103 MiB após ciclos de abrir/fechar. A captura externa é contabilizada separadamente.
-
-Fonte desktop validada: '''+'Linux '+request['candidates']['linux']['source_commit']+'; Windows '+request['candidates']['windows']['source_commit']+'\n'
+assert os.environ['GITHUB_REPOSITORY']==repo and version=='0.16.0-alpha'
+notes='# GSM 0.16.0 alpha / Android 0.5.0 alpha\n\nCorrige a descoberta indevida de segmentos temporários de dois segundos no Windows: o buffer usa a pasta temporária do sistema e a biblioteca ignora buffers antigos sem apagar arquivos do usuário.\n\nNo modo de áudio separado do Windows, a primeira faixa contém sistema e microfone para players como o Discord. As duas faixas individuais são preservadas; o editor usa as individuais sem duplicar a mistura.\n\nOs presets usam o mesmo menu contextual das outras seções. Miniaturas arredondadas usam pintura nativa, sem máscaras/efeitos individuais. O painel mostra RAM total do GSM, incluindo captura e auxiliares; a decomposição não exclui memória do total.\n\nAndroid: replay de 15/30/60 segundos e 3/5/10 minutos em disco, gravação com validação das capacidades do encoder, buffers reutilizados, IO agrupado e integridade por streaming nativo. O arquivo capturado é movido, não duplicado; falhas de indexação restauram o original. Clipes salvos fora do app são recuperados na conta que iniciou a captura. Controle flutuante opcional, móvel/recolhível com ícone GSM, pausar/ativar replay, salvar e gravar tela; exige autorização do Android. Som após o salvamento. Textos, botões e navegação com medidas naturais e espaçamento corrigido.\n\nA captura comum de áudio Android abrange os usos MEDIA/GAME/UNKNOWN permitidos pela origem. Chamadas de voz e capturas privilegiadas de fabricantes não são equivalentes. Silenciamento de microfone pelo sistema é informado. Não há garantia de capturar chamadas Discord em todos os aparelhos.\n\nMemória: as otimizações não demonstram um teto universal de 100 MB com captura ativa. Medição local isolada Linux: RSS ~87 MiB parado, sem captura; biblioteca e vídeo ultrapassam esse valor. Não reduzimos resolução/FPS silenciosamente nem alteramos contadores para aparentar menor consumo.\n'+'\nFonte desktop validada: Linux '+request['candidates']['linux']['source_commit']+'; Windows '+request['candidates']['windows']['source_commit']+'\n'
 Path('desktop-release-notes.md').write_text(notes)
-Path('release-info.json').write_text(json.dumps({'name':'GSM 0.15.2 alpha','body':notes}))
+Path('release-info.json').write_text(json.dumps({'name':'GSM 0.16.0 alpha','body':notes}))
 subprocess.run(['python3','make-manifest.py',version,'installers','release-info.json'],check=True)
 files=[Path('installers')/f'GSM-Linux-x86_64-{version}.run',Path('installers')/f'GSM-Setup-{version}.exe',Path('installers')/f'GSM-Linux-Media-Sources-{version}.tar.gz']
 def prefix(file):
@@ -22,7 +14,7 @@ assert prefix(files[0])==b'#!' and prefix(files[1])==b'MZ' and prefix(files[2])=
 assert all(f.stat().st_size>100_000 for f in files)
 existing=subprocess.run(['gh','release','view',tag,'--repo',repo],stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
 assert existing.returncode!=0,'Refusing to replace an existing release'
-subprocess.run(['gh','release','create',tag,'--repo',repo,'--draft','--prerelease','--title','GSM 0.15.2 alpha','--notes-file','desktop-release-notes.md','--latest=false'],check=True)
+subprocess.run(['gh','release','create',tag,'--repo',repo,'--draft','--prerelease','--title','GSM 0.16.0 alpha','--notes-file','desktop-release-notes.md','--latest=false'],check=True)
 subprocess.run(['gh','release','upload',tag,*map(str,files),'update.json','SHA256SUMS','--repo',repo],check=True)
 subprocess.run(['gh','release','edit',tag,'--repo',repo,'--draft=false','--latest=false'],check=True)
 for file in files:
