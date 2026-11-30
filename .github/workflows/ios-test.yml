@@ -13,7 +13,7 @@ concurrency:
   cancel-in-progress: true
 jobs:
   iphone-ui-final:
-    runs-on: macos-26
+    runs-on: macos-15
     timeout-minutes: 35
     env:
       CI: '1'
