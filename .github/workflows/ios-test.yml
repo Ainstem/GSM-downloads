@@ -12,7 +12,7 @@ concurrency:
   cancel-in-progress: true
 jobs:
   iphone:
-    runs-on: macos-15-arm64
+    runs-on: macos-15
     timeout-minutes: 90
     env:
       CI: '1'
