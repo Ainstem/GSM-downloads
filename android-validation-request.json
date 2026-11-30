@@ -1,7 +1,11 @@
 {
-  "source_commit": "ce573afae0114d8ff6ea43c94b4f62197d67f73d",
-  "candidate_sha256": "69f659e7b394e71e7ef9a2c2d835e21396065bcb65e93545b4b2d70af97c738a",
-  "artifact_run_id": 44669804196,
-  "artifact_id": 14599761821,
-  "request_id": "android02-reuse-candidate-executable-tools-1"
+  "version": "0.5.0-alpha",
+  "source_commit": "96964cdf3b67fbdf0f2cd87843171d056b2d2a70",
+  "source_sha256": "2f36693f449ec3fe5ec71d47369328be3ed0e115ae8fe2feb3ad429859074d57",
+  "certificate_sha256": "ea397bc62e6186b95dd8ae1aeff51915300c08317d9caf426ab07bb6ebc4bfef",
+  "candidate_sha256": "fb2c74778a9fb9900b10faaa613dd4c50258279bb1af7715ab48c363dd9908fe",
+  "instrumentation_sha256": "76524262a1f329db4923b8878c169ea18366cdb64f7dba13f01581e8823dcc73",
+  "artifact_run_id": 46366820140,
+  "artifact_request_commit": "8fb3b32f3d793e7e4a8424d27d05162eefd1ec1b",
+  "candidate_source_commit": "a0d96108bc37acc1654a1f303f08743dec2a42b1"
 }
