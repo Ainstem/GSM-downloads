@@ -1,6 +1,6 @@
 {
-  "source_commit": "f1f06bdfcf66665748a4983a6da56749d60be1c7",
-  "source_sha256": "ae983ceffe578c67a3b8699ddb1c917d6b36f4d78c3ddfba34eb3f274deb336a",
+  "source_commit": "0e535b04534c1236d6ad7a9091174fab3d68eb2a",
+  "source_sha256": "213b218f17c47347c8cb5051191c538e473bf4f662869deec6ef4ce859457754",
   "certificate_sha256": "ea397bc62e6186b95dd8ae1aeff51915300c08317d9caf426ab07bb6ebc4bfef",
   "version": "0.6.0-alpha"
 }
