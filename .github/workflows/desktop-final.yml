@@ -46,7 +46,16 @@ jobs:
         sudo sed -i 's/Types: deb$/Types: deb deb-src/' /etc/apt/sources.list.d/ubuntu.sources
         sudo apt-get update
         sudo apt-get install -y grim meson pkg-config libavcodec-dev libavformat-dev libavutil-dev libswresample-dev libavfilter-dev libx11-dev libxcomposite-dev libxrandr-dev libxfixes-dev libxdamage-dev libpulse-dev libva-dev libdrm-dev libwayland-dev libcap-dev libdbus-1-dev libpipewire-0.3-dev libspa-0.2-dev libspa-0.2-modules libpipewire-0.3-modules pipewire-bin libvulkan-dev dpkg-dev patchelf
-        ./packaging/prepare-linux-runtime.sh
+        if ! ./packaging/prepare-linux-runtime.sh; then
+          test -x vendor/linux-runtime/libexec/gpu-screen-recorder
+          test -f vendor/linux-runtime/GSM-AUDIO-SINGLE-WORKER
+          test -f vendor/linux-runtime/source-packages.txt
+          for gsm_source_retry in 1 2 3 4; do
+            python3 ../prefetch-exact-ubuntu-sources.py vendor/linux-runtime
+            if python3 packaging/fetch-linux-sources.py vendor/linux-runtime; then exit 0; fi
+          done
+          exit 1
+        fi
     - uses: jurplel/install-qt-action@v4
       with:
         version: 6.8.3
@@ -106,6 +115,7 @@ jobs:
       run:
         working-directory: source
   windows:
+    if: "!contains(github.event.head_commit.message, '[linux-only]')"
     permissions:
       contents: write
     runs-on: windows-2022
