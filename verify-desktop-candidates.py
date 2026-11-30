@@ -2,7 +2,7 @@
 import base64,json,os,re,urllib.request
 from pathlib import Path
 r=json.loads(Path('desktop-publish-request.json').read_text())
-SOURCES={'linux':'56eeec83ced8251bea0eda1980648568aba4ab12','windows':'56eeec83ced8251bea0eda1980648568aba4ab12'}
+SOURCES={'linux':'b42b33ed7aaa7178fdfbc4f5922ea2f3360dc625','windows':'56eeec83ced8251bea0eda1980648568aba4ab12'}
 assert r['version']=='0.16.2-alpha' and r['source_commit']==SOURCES['windows']
 headers={'Authorization':'Bearer '+os.environ['GH_TOKEN'],'Accept':'application/vnd.github+json','User-Agent':'GSM-release-validation'}
 for platform in ['linux','windows']:
