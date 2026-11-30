@@ -21,14 +21,14 @@ jobs:
         run: python3 test-desktop-candidates.py && python3 verify-desktop-candidates.py
       - uses: actions/download-artifact@v4
         with:
-          name: gsm-desktop-linux-46355311834
-          run-id: 46355311834
+          name: gsm-desktop-linux-46362189432
+          run-id: 46362189432
           github-token: ${{ github.token }}
           path: installers
       - uses: actions/download-artifact@v4
         with:
-          name: gsm-desktop-windows-46355311834
-          run-id: 46355311834
+          name: gsm-desktop-windows-46362189432
+          run-id: 46362189432
           github-token: ${{ github.token }}
           path: installers
       - name: Publish all validated files before updating the channel
