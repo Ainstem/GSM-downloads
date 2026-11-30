@@ -169,6 +169,13 @@ jobs:
         bundles=sorted(root.glob('PlugIns/*.appex'))+[root]
         expected={'app.gsm.mobile','app.gsm.mobile.broadcast','app.gsm.mobile.controls'}
         assert len(bundles)==3
+        nested=sorted(list(root.rglob('*.dylib'))+[p for p in root.rglob('*.framework') if p.is_dir()],key=lambda p:len(p.parts),reverse=True)
+        with tempfile.NamedTemporaryFile(suffix='.plist') as empty:
+            empty.write(plistlib.dumps({}));empty.flush()
+            for code in nested:
+                executable=code if code.is_file() else code/plistlib.loads((code/'Info.plist').read_bytes())['CFBundleExecutable']
+                executable.chmod(executable.stat().st_mode | 0o111)
+                subprocess.run(['codesign','--force','--sign','-','--entitlements',empty.name,str(code)],check=True)
         for bundle in bundles:
             info=plistlib.loads((bundle/'Info.plist').read_bytes())
             identifier=info['CFBundleIdentifier'];assert identifier in expected
