@@ -28,8 +28,8 @@ jobs:
     - name: Restore exact signed APK and instrumentation from owned build
       uses: actions/download-artifact@v4
       with:
-        name: gsm-android-validation-46366820140
-        run-id: 46366820140
+        name: gsm-android-validation-46372115261
+        run-id: 46372115261
         github-token: ${{ github.token }}
         path: .
     - uses: actions/setup-java@v4
@@ -126,7 +126,7 @@ jobs:
 
         Aviso automático de nova versão ao abrir o app e ao retornar após uma longa ausência. Atualização em Ajustes > Sobre
         e atualizações: download em cache privado, SHA-256, pacote, versão e assinatura verificados antes da confirmação de
-        instalação do Android. A primeira instalação desta versão é manual; as próximas poderão ser feitas pelo app. Não instala
+        instalação do Android. A versão 0.4 pode atualizar pelo próprio app; versões anteriores precisam da instalação manual inicial. Não instala
         durante captura. Sem serviço de atualização ou consulta periódica em segundo plano.
 
 
