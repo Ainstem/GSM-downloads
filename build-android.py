@@ -32,7 +32,7 @@ if sys.argv[1]=='fetch':
                     out.chmod(entry.mode&0o777)
     print('Verified mobile source extracted')
 elif sys.argv[1]=='sign':
-    sdk=Path(os.environ['ANDROID_HOME'])/'build-tools/36.0.0';candidate='source/mobile/android/app/build/outputs/apk/release/app-release.apk';output='GSM-Android-0.5.0-alpha.apk'
+    sdk=Path(os.environ['ANDROID_HOME'])/'build-tools/36.0.0';candidate='source/mobile/android/app/build/outputs/apk/release/app-release.apk';output='GSM-Android-0.6.0-alpha.apk'
     with tempfile.TemporaryDirectory() as d:
         key=Path(d)/'release.jks';key.write_bytes(base64.b64decode(private['keystore_base64'],validate=True));key.chmod(0o600)
         env=dict(os.environ,GSM_ANDROID_SIGN_PASSWORD=private['store_password'])
@@ -40,7 +40,7 @@ elif sys.argv[1]=='sign':
     verified=subprocess.check_output([str(sdk/'apksigner'),'verify','--verbose','--print-certs',output],text=True)
     if request['certificate_sha256'] not in verified:raise ValueError('Unexpected signing certificate')
     manifest=subprocess.check_output([str(sdk/'aapt'),'dump','badging',output],text=True)
-    for token in ["name='app.gsm.mobile'","versionName='0.5.0'","versionCode='5'"]:
+    for token in ["name='app.gsm.mobile'","versionName='0.6.0'","versionCode='6'"]:
         if token not in manifest:raise ValueError('Unexpected Android manifest')
     with zipfile.ZipFile(output) as z:
         if 'assets/index.android.bundle' not in z.namelist():raise ValueError('No offline JavaScript bundle')
@@ -52,7 +52,7 @@ elif sys.argv[1]=='sign':
         key=Path(d)/'release.jks';key.write_bytes(base64.b64decode(private['keystore_base64'],validate=True));key.chmod(0o600)
         env=dict(os.environ,GSM_ANDROID_SIGN_PASSWORD=private['store_password'])
         subprocess.run([str(sdk/'apksigner'),'sign','--ks',str(key),'--ks-key-alias',private['alias'],'--ks-pass','env:GSM_ANDROID_SIGN_PASSWORD','--key-pass','env:GSM_ANDROID_SIGN_PASSWORD','--out','GSM-Android-instrumentation.apk','source/mobile/android/app/build/outputs/apk/androidTest/release/app-release-androidTest.apk'],env=env,check=True)
-    manifest_feed={'versionName':'0.5.0','versionCode':5,'url':'https://github.com/Ainstem/GSM-downloads/releases/download/android-v0.5.0-alpha/'+output,'size':Path(output).stat().st_size,'sha256':digest,'notes':'Replay até 10 minutos em disco, controle flutuante GSM e salvamento com integridade nativa sem duplicar arquivos. Layout corrigido e captura com buffers reutilizados. Sem chat. RAM abaixo de 100 MB não comprovada; chamadas Discord dependem das restrições Android.'}
+    manifest_feed={'versionName':'0.6.0','versionCode':6,'url':'https://github.com/Ainstem/GSM-downloads/releases/download/android-v0.6.0-alpha/'+output,'size':Path(output).stat().st_size,'sha256':digest,'notes':'Controle flutuante GSM compacto com três ações, duração personalizada de 15 segundos a 10 minutos, salvamento de replays longos otimizado e som de sucesso igual ao PC após confirmação. Qualidade de captura preservada. O desempenho varia conforme o aparelho; sem garantia universal de RAM ou FPS.'}
     Path('android-update.json').write_text(json.dumps(manifest_feed,indent=2)+'\n')
     Path('android-private-build.json').unlink();print('Release signature, package, native ABIs and embedded bundle verified. APK SHA256:',digest)
 else:raise ValueError('Unknown operation')

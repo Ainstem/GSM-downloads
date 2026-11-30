@@ -89,8 +89,8 @@ jobs:
         emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim
           -camera-back none -camera-front none
         script: |
-          python source/mobile/tests/android_smoke.py GSM-Android-0.5.0-alpha.apk
-          adb install -r GSM-Android-instrumentation.apk
+          python source/mobile/tests/android_smoke.py GSM-Android-0.6.0-alpha.apk
+          adb install -r -t GSM-Android-instrumentation.apk
           adb shell appops set app.gsm.mobile REQUEST_INSTALL_PACKAGES allow
           adb shell am instrument -w app.gsm.mobile.test/androidx.test.runner.AndroidJUnitRunner | tee android-update-instrumentation.txt
           python source/mobile/tests/android_update_smoke.py
@@ -104,7 +104,7 @@ jobs:
         if-no-files-found: ignore
         path: 'GSM-Android-instrumentation.apk
 
-          GSM-Android-0.5.0-alpha.apk
+          GSM-Android-0.6.0-alpha.apk
 
           SHA256SUMS-Android.txt
 
@@ -131,45 +131,30 @@ jobs:
         GH_TOKEN: ${{ github.token }}
       run: 'cat > android-release-notes.md <<''NOTES''
 
-        GSM Android 0.5.0 alpha
+        GSM Android 0.6.0 alpha
 
-        Aviso automático de nova versão ao abrir o app e ao retornar após uma longa ausência.
-        Atualização em Ajustes > Sobre e atualizações: download em cache privado, SHA-256,
-        pacote, versão e assinatura verificados antes da confirmação de instalação do Android.
-        A primeira instalação desta versão é manual; as próximas poderão ser feitas pelo app.
-        Não instala durante captura. Sem serviço de atualização ou consulta periódica em segundo plano.
+        Controle flutuante compacto com ícone GSM recolhido e três ações lado a lado: pausar/ativar replay, salvar replay e gravar tela. Botões com ícones e rótulos completos.
 
+        Duração personalizada do replay de 15 segundos a 10 minutos, além das opções rápidas existentes.
 
-        Sem chat ou conversas integradas. Compartilhamento de arquivos pelo Android.
+        Salvamento de replays longos otimizado para reduzir a disputa de CPU e armazenamento com a captura, preservando a resolução, os FPS e as faixas de áudio selecionados. Arquivos temporários em disco e buffers reutilizados.
 
-        Replay de até 10 minutos em disco, controle flutuante GSM opcional, pausar/ativar, salvar e gravar. Salvamento com integridade nativa, sem duplicar o arquivo; buffers reutilizados. Textos sem cortes.
+        Mesmo aviso sonoro das versões PC, reproduzido somente depois da confirmação do salvamento. Falhas não geram som de sucesso.
 
-        Tema GSM vermelho por padrão; cinco presets com gradientes próprios e cartões
-        iguais aos pessoais.
+        Tema GSM vermelho por padrão. Sem chat integrado. Compartilhamento de arquivos pelo Android e sincronização opcional da biblioteca.
 
-        Captura H.264/AAC em Nativo, 480p, 720p, 1080p, 1440p e 2160p, 30/60 FPS e
-        qualidade ajustável, sem ampliar a tela artificialmente.
+        Atualização pelo app em Ajustes > Sobre e atualizações: download, tamanho, SHA-256, pacote, versão e assinatura verificados antes da confirmação do Android. Usa a mesma assinatura da versão 0.5 e preserva os dados existentes.
 
-        Reprodução com versões de Media3 alinhadas e liberação do player ao sair. Replay em arquivos temporários para reduzir RAM.
-
-
-        Validado em emulador Android 15: gravação, replay, print, decodificação, abertura
-        repetida de clipe e compartilhamento do sistema sem envio.
-
-        APK independente para ARM32, ARM64 e x86_64. Atualiza a versão anterior com
-        a mesma assinatura.
-
-        Versão alpha para testes em aparelhos reais. O uso de RAM varia conforme aparelho,
-        captura e reprodução; não há garantia de teto de 100 MB.
+        APK independente para ARM32, ARM64 e x86_64. Versão alpha para testes em aparelhos reais. O desempenho varia conforme o aparelho e os aplicativos em uso; não há garantia universal de RAM ou de ausência de variação de FPS.
 
         NOTES
 
-        if gh release view android-v0.5.0-alpha --repo "$GITHUB_REPOSITORY" >/dev/null
+        if gh release view android-v0.6.0-alpha --repo "$GITHUB_REPOSITORY" >/dev/null
         2>&1; then echo ''Release already exists; refusing replacement.''; exit 1;
         fi
 
-        gh release create android-v0.5.0-alpha GSM-Android-0.5.0-alpha.apk SHA256SUMS-Android.txt android-update.json
-        --repo "$GITHUB_REPOSITORY" --title ''GSM Android 0.5.0 alpha'' --notes-file
+        gh release create android-v0.6.0-alpha GSM-Android-0.6.0-alpha.apk SHA256SUMS-Android.txt android-update.json
+        --repo "$GITHUB_REPOSITORY" --title ''GSM Android 0.6.0 alpha'' --notes-file
         android-release-notes.md --prerelease --latest=false
 
         python3 publish-android-feed.py
