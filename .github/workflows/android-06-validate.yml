@@ -1,0 +1,167 @@
+name: Validate exact signed GSM Android 0.6 APK
+permissions:
+  contents: write
+  actions: read
+concurrency:
+  group: gsm-android-release
+  cancel-in-progress: true
+jobs:
+  android:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+    - uses: actions/checkout@v4
+    - name: Receive protected build transfer
+      env:
+        GH_TOKEN: ${{ github.token }}
+        GSM_SOURCE_ONLY: '1'
+        GSM_ANDROID_REQUEST_FILE: android-06-validation-request.json
+      run: 'python3 -m venv /tmp/gsm-transfer-env
+
+        /tmp/gsm-transfer-env/bin/pip -q install cryptography==46.0.3
+
+        /tmp/gsm-transfer-env/bin/python receive-android-transfer.py
+
+        python3 build-android.py fetch
+
+        '
+    - name: Restore exact signed APK and owned test package
+      uses: actions/download-artifact@v4
+      with:
+        name: gsm-android-validation-46397590491
+        run-id: 46397590491
+        github-token: ${{ github.token }}
+        path: .
+    - uses: actions/setup-node@v4
+      with:
+        node-version: '22'
+    - uses: actions/setup-java@v4
+      with:
+        distribution: temurin
+        java-version: '17'
+    - uses: android-actions/setup-android@v3
+      with:
+        packages: platform-tools platforms;android-36 build-tools;36.0.0
+    - name: Verify preserved product checksum, signature and version
+      run: python3 verify-android06-candidate.py
+    - name: Prepare owned emulator
+      run: 'npm install --prefix "$RUNNER_TEMP/gsm-media-tools" --ignore-scripts --no-audit --no-fund @ffmpeg-installer/linux-x64@4.1.0
+        @ffprobe-installer/linux-x64@5.2.0
+
+        chmod +x "$RUNNER_TEMP/gsm-media-tools/node_modules/@ffmpeg-installer/linux-x64/ffmpeg" "$RUNNER_TEMP/gsm-media-tools/node_modules/@ffprobe-installer/linux-x64/ffprobe"
+
+        "$RUNNER_TEMP/gsm-media-tools/node_modules/@ffmpeg-installer/linux-x64/ffmpeg" -version
+
+        "$RUNNER_TEMP/gsm-media-tools/node_modules/@ffprobe-installer/linux-x64/ffprobe" -version
+
+        printf ''%s\n'' "$RUNNER_TEMP/gsm-media-tools/node_modules/@ffmpeg-installer/linux-x64" "$RUNNER_TEMP/gsm-media-tools/node_modules/@ffprobe-installer/linux-x64"
+        >> "$GITHUB_PATH"
+
+        echo ''KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"'' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+
+        sudo udevadm control --reload-rules
+
+        sudo udevadm trigger --name-match=kvm
+
+        '
+    - name: Test navigation, decoded replay and print on Android
+      uses: reactivecircus/android-emulator-runner@v2
+      with:
+        api-level: 35
+        arch: x86_64
+        target: google_apis
+        cores: 2
+        ram-size: 2048M
+        disable-animations: true
+        emulator-boot-timeout: 300
+        emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none -camera-front none
+        script: 'python source/mobile/tests/android_smoke.py GSM-Android-0.6.0-alpha.apk
+
+          adb install -r -t GSM-Android-instrumentation.apk
+
+          adb shell appops set app.gsm.mobile REQUEST_INSTALL_PACKAGES allow
+
+          adb shell am instrument -w app.gsm.mobile.test/androidx.test.runner.AndroidJUnitRunner | tee android-update-instrumentation.txt
+
+          python source/mobile/tests/android_update_smoke.py
+
+          '
+    - name: Keep owned emulator diagnostics
+      if: always()
+      continue-on-error: true
+      uses: actions/upload-artifact@v4
+      with:
+        name: gsm-android-validation-${{ github.run_id }}
+        retention-days: 1
+        if-no-files-found: ignore
+        path: 'GSM-Android-instrumentation.apk
+
+          GSM-Android-0.6.0-alpha.apk
+
+          SHA256SUMS-Android.txt
+
+          android-*.png
+
+          android-replay-smoke.mp4
+
+          android-fullhd-60s.mp4
+
+          android-failed-ui.xml
+
+
+          android-failed-windows.txt
+
+          android-memory.txt
+
+          android-update-instrumentation.txt
+
+          android-update.json
+
+          '
+    - name: Publish validated Android APK
+      env:
+        GH_TOKEN: ${{ github.token }}
+      run: 'cat > android-release-notes.md <<''NOTES''
+
+        GSM Android 0.6.0 alpha
+
+        Controle flutuante compacto com ícone GSM recolhido e três ações lado a lado: pausar/ativar replay, salvar replay
+        e gravar tela. Botões com ícones e rótulos completos.
+
+        Duração personalizada do replay de 15 segundos a 10 minutos, além das opções rápidas existentes.
+
+        Salvamento de replays longos otimizado para reduzir a disputa de CPU e armazenamento com a captura, preservando a
+        resolução, os FPS e as faixas de áudio selecionados. Arquivos temporários em disco e buffers reutilizados.
+
+        Mesmo aviso sonoro das versões PC, reproduzido somente depois da confirmação do salvamento. Falhas não geram som de
+        sucesso.
+
+        Tema GSM vermelho por padrão. Sem chat integrado. Compartilhamento de arquivos pelo Android e sincronização opcional
+        da biblioteca.
+
+        Atualização pelo app em Ajustes > Sobre e atualizações: download, tamanho, SHA-256, pacote, versão e assinatura verificados
+        antes da confirmação do Android. Usa a mesma assinatura da versão 0.5 e preserva os dados existentes.
+
+        APK independente para ARM32, ARM64 e x86_64. Versão alpha para testes em aparelhos reais. O desempenho varia conforme
+        o aparelho e os aplicativos em uso; não há garantia universal de RAM ou de ausência de variação de FPS.
+
+        NOTES
+
+        if gh release view android-v0.6.0-alpha --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then echo ''Release already exists;
+        refusing replacement.''; exit 1; fi
+
+        gh release create android-v0.6.0-alpha GSM-Android-0.6.0-alpha.apk SHA256SUMS-Android.txt android-update.json --repo
+        "$GITHUB_REPOSITORY" --title ''GSM Android 0.6.0 alpha'' --notes-file android-release-notes.md --prerelease --latest=false
+
+        python3 publish-android-feed.py
+
+        '
+    - name: Remove transient signing material
+      if: always()
+      run: rm -f android-private-build.json
+'on':
+  push:
+    branches:
+    - main
+    paths:
+    - android-06-validation-request.json

@@ -1,0 +1,9 @@
+{
+  "source_commit": "acdf053af703bc3b4ea168f334683983d1a33525",
+  "source_sha256": "52e59c706ccba692df59aa914ce29835a0d577843ce63255b8d9d714230b7e6f",
+  "certificate_sha256": "ea397bc62e6186b95dd8ae1aeff51915300c08317d9caf426ab07bb6ebc4bfef",
+  "version": "0.6.0-alpha",
+  "apk_sha256": "7cd59663bd34d1ea3955309b8879f80ec3f5d750bc1bb78878c51ba5f23d9023",
+  "candidate_run": 46397590491,
+  "candidate_source_commit": "0e535b04534c1236d6ad7a9091174fab3d68eb2a"
+}
