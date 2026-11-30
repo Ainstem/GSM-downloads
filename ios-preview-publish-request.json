@@ -1,0 +1,11 @@
+{
+  "version": "0.6.0",
+  "release_tag": "ios-v0.6.0-test.1",
+  "publish_experimental_preview": true,
+  "full_ui_validation": "pending",
+  "device_artifact_id": 15378370727,
+  "device_ipa_sha256": "655298b7750a91f4509dc9ddfcbd08898fed9c2ab891c3036848951cbf34dc1e",
+  "signed_simulator_artifact_id": 15386644581,
+  "production_tree_sha256": "958fb2d81cbc23723bb136891c8c04c37d30dddc776fca61d37b16e4ebb2ee81",
+  "pending_ui_run_id": 46445727553
+}

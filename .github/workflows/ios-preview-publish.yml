@@ -1,0 +1,267 @@
+name: Publish exact GSM iPhone experimental preview with pending UI disclosure
+'on':
+  push:
+    branches:
+    - main
+    paths:
+    - ios-preview-publish-request.json
+permissions:
+  contents: write
+  actions: read
+concurrency:
+  group: gsm-iphone-preview-publication
+  cancel-in-progress: false
+jobs:
+  publish-preview:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+    - uses: actions/checkout@v4
+    - name: Verify immutable device and signed simulator producer evidence
+      env:
+        GH_TOKEN: ${{ github.token }}
+      run: |-
+        python3 - <<'PYCODE'
+        import base64,hashlib,json,os,shutil,stat,subprocess,zipfile
+        from pathlib import Path
+        REPO='Ainstem/GSM-downloads'
+        IPA='GSM-iPhone-0.6.0-test.ipa'
+        META='GSM-iPhone-0.6.0-test.metadata.json'
+        IPA_SHA='655298b7750a91f4509dc9ddfcbd08898fed9c2ab891c3036848951cbf34dc1e'
+        META_SHA='640910f721dc6380b2d1ed7f36bc4da234171a9bdb178f6c96c7d160ca074b34'
+        MANIFEST_SHA='45065385c992b018f4cdaba12ee38075dbb2a00ab31332912e98aa0a502ddcd2'
+        TREE='958fb2d81cbc23723bb136891c8c04c37d30dddc776fca61d37b16e4ebb2ee81'
+        SOURCE='a21efa89b785fe7683e9f57ca831a88d809d92e7'
+        SOURCE_SHA='aec69e09fe30f234c5b4863f589086af1140a02da06b1ad61c3a2daf6e71828d'
+        assert os.environ['GITHUB_REPOSITORY']==REPO
+        request=json.loads(Path('ios-preview-publish-request.json').read_text())
+        assert request['publish_experimental_preview'] is True
+        for key,value in {'version':'0.6.0','release_tag':'ios-v0.6.0-test.1','full_ui_validation':'pending',
+                          'device_artifact_id':15378370727,'device_ipa_sha256':IPA_SHA,
+                          'signed_simulator_artifact_id':15386644581,'production_tree_sha256':TREE}.items():
+            assert request[key]==value,key
+
+        def api(path):
+            return json.loads(subprocess.check_output(['gh','api','repos/'+REPO+path]))
+
+        def digest(path):
+            result=hashlib.sha256()
+            with Path(path).open('rb') as source:
+                for block in iter(lambda:source.read(1024*1024),b''):
+                    result.update(block)
+            return result.hexdigest()
+
+        def producer(run_id,head,job_name,passed,failed):
+            run=api('/actions/runs/'+str(run_id))
+            assert run['id']==run_id and run['head_sha']==head and run['run_attempt']==1
+            assert run['path']=='.github/workflows/ios-test.yml' and run['event']=='push' and run['head_branch']=='main'
+            assert run['status']=='completed' and run['conclusion']=='failure'
+            jobs=api('/actions/runs/'+str(run_id)+'/jobs?per_page=100')['jobs']
+            jobs=[job for job in jobs if job['name']==job_name]
+            assert len(jobs)==1 and jobs[0]['status']=='completed'
+            steps={step['name']:step for step in jobs[0]['steps']}
+            for name in passed:
+                assert steps[name]['status']=='completed' and steps[name]['conclusion']=='success',name
+            assert [step['name'] for step in jobs[0]['steps'] if step['conclusion']=='failure']==[failed]
+            assert steps['Publish validated iPhone test package']['conclusion']=='skipped'
+            payload=api('/contents/ios-build-request.json?ref='+head)
+            return run,json.loads(base64.b64decode(payload['content']))
+
+        def artifact(artifact_id,run,head,name,size,sha):
+            info=api('/actions/artifacts/'+str(artifact_id))
+            assert info['id']==artifact_id and info['name']==name and info['expired'] is False
+            assert info['size_in_bytes']==size and info['digest']=='sha256:'+sha
+            assert info['workflow_run']['id']==run['id'] and info['workflow_run']['head_sha']==head
+            assert info['workflow_run']['repository_id']==run['repository']['id']
+            destination=Path(os.environ['RUNNER_TEMP'])/(str(artifact_id)+'.zip')
+            with destination.open('wb') as target:
+                subprocess.run(['gh','api','repos/'+REPO+'/actions/artifacts/'+str(artifact_id)+'/zip'],stdout=target,check=True)
+            assert destination.stat().st_size==size and digest(destination)==sha
+            return destination
+
+        native_steps=[
+            'Receive encrypted source only','Validate app code','Validate iPhone packaging and real ad-hoc signing',
+            'Typecheck ReplayKit and Control Center with Apple SDK','Test actual shared-store delivery and recovery',
+            'Test requested capture profiles','Test encoded AAC contains both app and microphone',
+            'Test actual MP4 passthrough exports and five-minute recovery',
+            'Test asynchronous encoder backpressure and bounded audio grace','Require every independent preflight check',
+            'Generate native iPhone project','Build offline physical iPhone application',
+            'Preserve exact physical iPhone binary for packaging retries',
+            'Package ad-hoc signed IPA for free AltStore resigning','Build owned iPhone simulator application',
+            'Preserve exact simulator binary for test retries']
+        head='29fc6a1131087a4ed243ce3e248122412f43e7c0'
+        run,original=producer(46416770103,head,'iphone',native_steps,'Validate navigation on owned iPhone 14 simulator')
+        assert original['source_commit']==SOURCE and original['source_sha256']==SOURCE_SHA
+        assert original['version']=='0.6.0' and original['ios_build']=='1' and original['minimum_ios']=='18.0'
+        original_archive_sha='5cb80606324ff3c79b580e300fe13a36eb590b101e4482305c625de32b79e572'
+        archive_path=artifact(15378370727,run,head,'gsm-iphone-test-46416770103',29870128,original_archive_sha)
+        expected={IPA:IPA_SHA,META:META_SHA,'SHA256SUMS-iPhone.txt':MANIFEST_SHA}
+        with zipfile.ZipFile(archive_path) as archive:
+            for name,sha in expected.items():
+                entries=[entry for entry in archive.infolist() if entry.filename==name]
+                assert len(entries)==1 and not entries[0].is_dir() and not stat.S_ISLNK(entries[0].external_attr>>16)
+                assert 0<entries[0].file_size<100*1024*1024
+                with archive.open(entries[0]) as source,Path(name).open('wb') as target:
+                    shutil.copyfileobj(source,target)
+                assert digest(name)==sha,name
+        assert Path('SHA256SUMS-iPhone.txt').read_text()==IPA_SHA+'  '+IPA+'\n'+META_SHA+'  '+META+'\n'
+        metadata=json.loads(Path(META).read_text())
+        assert metadata['artifact']==IPA and metadata['sha256']==IPA_SHA and metadata['version']=='0.6.0'
+        assert metadata['requires_resigning'] is True and metadata['directly_installable'] is False
+        assert metadata['app_store_build'] is False and metadata['apple_team_id'] is None
+        assert metadata['original_application_groups']==['group.app.gsm.mobile']
+        assert [item['identifier'] for item in metadata['bundles']]==['app.gsm.mobile','app.gsm.mobile.broadcast','app.gsm.mobile.controls']
+        assert all(item['version']=='0.6.0' and item['build']=='1' for item in metadata['bundles'])
+        sim_steps=[
+            'Restore only immutable validated iPhone artifacts','Receive encrypted source only',
+            'Require identical production code and original device IPA','Generate only simulator native project',
+            'Build simulator using Xcode simulated entitlements and ad-hoc identity',
+            'Always preserve successfully built simulator before further validation',
+            'Keep exact rebuilt simulator for future UI retries','Require Xcode simulator sections and neutral macOS signatures',
+            'Boot Xcode-signed simulator and retain actual launch errors']
+        sim_head='cbf4557d39aa1a4aa149ebf3cf5146cdfdea8495'
+        sim_run,sim_request=producer(46434898963,sim_head,'iphone-ui-rebuild',sim_steps,
+                                   'Validate complete navigation and restart on Xcode-built iPhone 14 application')
+        assert sim_request['source_commit']=='43ee22d05391737bf6a4c1b8c682bae427117672'
+        assert sim_request['source_sha256']=='d008a966d4e247dad72107a10d98b58341609130ba193acf133d3a1d7d0d9113'
+        assert sim_request['reuse_run_id']==46416770103 and sim_request['reuse_artifact_id']==15378370727
+        assert sim_request['reuse_production_source_commit']==SOURCE
+        sim_archive_sha='aec8c1842cd1bdd95b15d2934411981505887608021553ce4cb28ed89f61a04c'
+        sim_path=artifact(15386644581,sim_run,sim_head,'gsm-iphone-simulator-xcode-46434898963',9538906,sim_archive_sha)
+        with zipfile.ZipFile(sim_path) as archive:
+            name='GSM-simulator-xcode-signed-app.provenance.json'
+            entries=[entry for entry in archive.infolist() if entry.filename==name]
+            assert len(entries)==1 and entries[0].file_size<16384
+            simulated=json.loads(archive.read(entries[0]))
+        for key,value in {'artifact':'GSM-simulator-xcode-signed-app.zip',
+                          'sha256':'bb2ee7cec9ac4d8fe9e368759ad0e723bb8ceafcf3a2257cdc966e379b045a8d',
+                          'source_commit':sim_request['source_commit'],'source_sha256':sim_request['source_sha256'],
+                          'production_source_commit':SOURCE,'production_tree_sha256':TREE,'production_files':104,
+                          'architecture':'arm64','build_run_id':46434898963,'build_request_commit':sim_head,
+                          'xcode_build_succeeded':True,'retained_device_ipa_sha256':IPA_SHA}.items():
+            assert simulated[key]==value,key
+        validation={
+            'release_tag':'ios-v0.6.0-test.1','classification':'experimental-prerelease',
+            'full_final_ui_validation':'pending','physical_iphone_validation':'pending',
+            'cited_mac_producer_workflows_green':False,'publication_runner':'ubuntu-24.04',
+            'verification_scope':'Immutable artifacts, hashes and prior Mac step outcomes; no fresh Apple signature verification on Ubuntu',
+            'publication_request_commit':os.environ['GITHUB_SHA'],'publication_run_id':int(os.environ['GITHUB_RUN_ID']),
+            'production_source_commit':SOURCE,'production_source_sha256':SOURCE_SHA,
+            'production_tree_sha256':TREE,'production_files':104,
+            'device_producer':{'run_id':46416770103,'request_commit':head,'artifact_id':15378370727,
+                               'artifact_sha256':original_archive_sha,'successful_steps':native_steps,
+                               'overall_run_conclusion':'failure','only_failed_step':'Validate navigation on owned iPhone 14 simulator'},
+            'signed_simulator_producer':{'run_id':46434898963,'request_commit':sim_head,'artifact_id':15386644581,
+                                         'artifact_sha256':sim_archive_sha,'successful_steps':sim_steps,
+                                         'overall_run_conclusion':'failure',
+                                         'only_failed_step':'Validate complete navigation and restart on Xcode-built iPhone 14 application'},
+            'observed_prior_ui':['guest mode','GSM classic appearance','custom 75-second duration','75-second preference persisted after restart'],
+            'pending_checks':['complete corrected final UI flow including About','free-account installation/App Group/extension provisioning',
+                              'physical ReplayKit capture','real app and microphone audio synchronization',
+                              'Control Center operation on device','sustained game capture FPS and resource use'],
+            'mac_ui_assertions_unchanged':True,'original_release_artifact_sha256s':expected,
+            'pending_ui_run_id':request.get('pending_ui_run_id'),
+            'approved_linux_guide_sha256':'b127c13bc4e7f256628c094eaef8494767393322cc38a9f595ccbdd91b7303f4',
+        }
+        Path('iphone-preview-validation.json').write_text(json.dumps(validation,indent=2)+'\n')
+        print('Verified original IPA, Mac native/package checks, signed simulator provenance, and explicit pending validation status')
+        PYCODE
+    - name: Prepare explicit beta notes guide and unchanged release assets
+      run: |-
+        cat > iphone-release-notes.md <<'NOTES'
+        GSM para iPhone 0.6.0 — prévia experimental para teste no aparelho
+
+        Pacote para iPhone 14 com iOS 18 ou mais recente. Esta prévia é disponibilizada para permitir o teste no seu iPhone; a validação completa da interface ainda está pendente.
+
+        O IPA é exatamente o pacote que passou pela compilação e pelas verificações nativas no Mac. SHA-256: 655298b7750a91f4509dc9ddfcbd08898fed9c2ab891c3036848951cbf34dc1e. Ele não foi recompilado, reempacotado ou reassinado para esta publicação.
+
+        Verificado: testes de código e tipos, empacotamento/assinatura ad-hoc, APIs Apple, armazenamento e recuperação, perfis de captura, mistura de áudio AAC, exportação MP4 e finalização assíncrona; compilação do aplicativo físico e das extensões. O simulador assinado pelo Xcode passou pelas verificações de permissões incorporadas, assinatura e inicialização. No fluxo de interface anterior foram observados modo convidado, aparência GSM clássico, duração personalizada de 75 segundos e persistência dessa preferência após fechar e reabrir.
+
+        Pendente: o fluxo final completo da interface, incluindo a navegação corrigida para Sobre. O teste anterior parou porque a automação tocou uma linha parcialmente encoberta pela barra inferior; a execução corrigida foi adiada pela inicialização do driver e pela fila dos executores Mac gratuitos. As mesmas verificações completas continuam separadas; esta publicação não significa que o fluxo final ficou verde.
+
+        Também dependem do seu iPhone: instalação e renovação com conta Apple gratuita, provisionamento do App Group e das duas extensões, captura ReplayKit real, áudio/microfone e sincronização, controles na Central de Controle, exportação após captura real e desempenho/FPS sustentados em jogos. Não há garantia de FPS, consumo de memória ou captura de conteúdo bloqueado por outros apps.
+
+        Instalação: use SideStore pelo Linux com iLoader oficial, ou AltStore Classic, seguindo INSTALL-IPHONE-LINUX.txt. Preserve ambas as extensões e escolha Keep App Extensions (Register App ID for Each Extension). O pacote usa assinatura ad-hoc para preservar os recursos que o instalador precisa reassinar. Não instala diretamente pelo Safari e não é App Store nem TestFlight. A conta gratuita normalmente exige renovação a cada sete dias.
+
+        Os arquivos originais IPA, metadados e SHA256SUMS-iPhone.txt estão anexados sem alterações. iphone-preview-validation.json registra os produtores e hashes, os testes já concluídos e as verificações ainda pendentes.
+        NOTES
+        cat > INSTALL-IPHONE-LINUX.txt <<'GUIDE'
+        GSM no iPhone 14 — instalação gratuita pelo Linux
+
+        Requer iOS 18 ou mais recente para os controles na Central de Controle.
+        Esta versão é um teste nativo; precisa ser reassinada no seu aparelho.
+        Não é necessário pagar a assinatura Apple Developer nem fazer jailbreak.
+        A instalação inicial usa o computador e um cabo USB. Baixar o IPA no Safari, sozinho, não instala o app.
+
+        1. No Linux, instale o iLoader oficial (DEB, RPM ou AppImage) e o serviço usbmuxd conforme os requisitos da sua distribuição.
+           Downloads: https://iloader.app/
+           Requisitos: https://docs.sidestore.io/docs/installation/prerequisites.html
+
+        2. Conecte o iPhone por USB, desbloqueie-o e toque em Confiar neste computador.
+           No iLoader, escolha Install SideStore (Stable) e siga o assistente.
+           Informe a sua conta Apple somente nos aplicativos locais; não envie senha ou arquivo de pareamento para ninguém.
+
+        3. Conclua os passos oficiais para confiar no desenvolvedor, ativar o Modo Desenvolvedor e configurar o LocalDevVPN.
+           Abra o SideStore e faça a primeira renovação do próprio SideStore antes de instalar outros apps.
+           Passo a passo: https://docs.sidestore.io/docs/installation/install.html
+
+        4. Baixe GSM-iPhone-0.6.0-test.ipa e importe pelo botão + em My Apps no SideStore.
+           Quando perguntado sobre extensões, escolha:
+           Keep App Extensions (Register App ID for Each Extension)
+           As extensões de transmissão e controles são necessárias. Não escolha Remove App Extensions nem Use Main Profile.
+
+        5. Abra o GSM. Pode usar sem login; a conta GSM é opcional para sincronizar a biblioteca com o PC e outros aparelhos.
+           O tema inicial é GSM clássico vermelho.
+
+        6. Para gravar ou ativar replay, escolha suas opções em Vídeo e áudio e confirme Iniciar transmissão no painel do iOS para GSM.
+           Se quiser incluir a voz, ative também o Microfone nesse painel.
+           A captura continua quando você abre o jogo. Apps podem bloquear vídeo ou áudio.
+
+        7. Para os botões rápidos, abra a Central de Controle, toque em +, Adicionar um controle e procure GSM.
+           Adicione Salvar replay, Pausar/ativar replay e Gravação GSM.
+           A gravação começa com confirmação do sistema; não há uma janela flutuante sobre outros apps.
+
+        8. Use o mesmo SideStore e a mesma conta Apple ao atualizar, preservando os dados.
+           A conta gratuita exige renovação a cada 7 dias. Após a configuração inicial, as renovações podem ser feitas no iPhone com Wi-Fi e LocalDevVPN.
+           Pareamento ou assinatura expirados podem exigir voltar ao computador.
+           Limites: até 3 apps ativos incluindo SideStore e até 10 App IDs no período; o GSM usa 3 IDs (app, transmissão e controles).
+           FAQ: https://docs.sidestore.io/docs/faq.html
+
+        O pacote usa assinatura ad-hoc para preservar os recursos que o SideStore reassina para a sua conta.
+        Não é uma instalação direta do Safari, App Store ou TestFlight.
+        Captura real, desempenho em jogos, sincronização de áudio e os controles precisam do teste no seu iPhone.
+        GUIDE
+        python3 - <<'PYCODE'
+        import hashlib,json
+        from pathlib import Path
+        assert hashlib.sha256(Path('INSTALL-IPHONE-LINUX.txt').read_bytes()).hexdigest()=='b127c13bc4e7f256628c094eaef8494767393322cc38a9f595ccbdd91b7303f4'
+        validation=json.loads(Path('iphone-preview-validation.json').read_text())
+        for name,expected in validation['original_release_artifact_sha256s'].items():
+            assert hashlib.sha256(Path(name).read_bytes()).hexdigest()==expected,name
+        assert validation['full_final_ui_validation']=='pending' and validation['physical_iphone_validation']=='pending'
+        PYCODE
+        sha256sum -c SHA256SUMS-iPhone.txt
+    - name: Keep experimental publication evidence
+      if: always()
+      uses: actions/upload-artifact@v4
+      with:
+        name: gsm-iphone-preview-validation-${{ github.run_id }}
+        retention-days: 7
+        if-no-files-found: ignore
+        path: |-
+          iphone-preview-validation.json
+          iphone-release-notes.md
+    - name: Publish exact original IPA as an experimental prerelease
+      env:
+        GH_TOKEN: ${{ github.token }}
+      run: |-
+        if gh release view ios-v0.6.0-test.1 --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+          echo 'Refusing replacement of an existing iPhone release.'
+          exit 1
+        fi
+        gh release create ios-v0.6.0-test.1 \
+          GSM-iPhone-0.6.0-test.ipa GSM-iPhone-0.6.0-test.metadata.json SHA256SUMS-iPhone.txt \
+          INSTALL-IPHONE-LINUX.txt iphone-preview-validation.json \
+          --repo "$GITHUB_REPOSITORY" --title 'GSM iPhone 0.6.0 — prévia experimental' \
+          --notes-file iphone-release-notes.md --draft --prerelease --latest=false --target "$GITHUB_SHA"
+        gh release edit ios-v0.6.0-test.1 --repo "$GITHUB_REPOSITORY" --draft=false --latest=false
