@@ -29,7 +29,7 @@ for name,expected,code in [('GSM-Android-0.5.0-alpha.apk',r['candidate_sha256'],
  else:
   assert "name='app.gsm.mobile.test'" in manifest
   xml=subprocess.check_output([str(sdk/'aapt'),'dump','xmltree',name,'AndroidManifest.xml'],text=True)
-  assert re.search(r'android:targetPackage[^\\n]*="app[.]gsm[.]mobile"',xml),xml
+  assert re.search(r'android:targetPackage[^\n]*="app[.]gsm[.]mobile"',xml),xml
   assert "androidx.test.runner.AndroidJUnitRunner" in xml
 feed=json.loads(Path('android-update.json').read_text())
 assert feed['versionCode']==5 and feed['sha256']==r['candidate_sha256'] and feed['size']==Path('GSM-Android-0.5.0-alpha.apk').stat().st_size
