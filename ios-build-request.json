@@ -1,6 +1,6 @@
 {
-  "source_commit": "5288152b91ce74ed92b62cefb8e0d36b110aa6e9",
-  "source_sha256": "d3374a88e2c88435a2e192debefb394721608adcdc43477b6c5d375ddb1fd5c1",
+  "source_commit": "b89991be4575763f461d29cdb3b2af693d275fd0",
+  "source_sha256": "e430defe331065a2ea716aa90f4960d78d48083f7077db781e2ea4ce6164042a",
   "version": "0.6.0",
   "ios_build": "1",
   "minimum_ios": "18.0",
