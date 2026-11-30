@@ -7,5 +7,6 @@
   "instrumentation_sha256": "76524262a1f329db4923b8878c169ea18366cdb64f7dba13f01581e8823dcc73",
   "artifact_run_id": 46366820140,
   "artifact_request_commit": "8fb3b32f3d793e7e4a8424d27d05162eefd1ec1b",
-  "candidate_source_commit": "a0d96108bc37acc1654a1f303f08743dec2a42b1"
+  "candidate_source_commit": "a0d96108bc37acc1654a1f303f08743dec2a42b1",
+  "request_id": "android05-preserved-native-window-2"
 }
