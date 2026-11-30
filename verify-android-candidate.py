@@ -26,7 +26,11 @@ for name,expected,code in [('GSM-Android-0.5.0-alpha.apk',r['candidate_sha256'],
   with zipfile.ZipFile(p) as z:
    assert 'assets/index.android.bundle' in z.namelist()
    for abi in ['armeabi-v7a','arm64-v8a','x86_64']:assert any(n.startswith('lib/'+abi+'/') for n in z.namelist())
- else:assert "targetPackage='app.gsm.mobile'" in manifest
+ else:
+  assert "name='app.gsm.mobile.test'" in manifest
+  xml=subprocess.check_output([str(sdk/'aapt'),'dump','xmltree',name,'AndroidManifest.xml'],text=True)
+  assert re.search(r'android:targetPackage[^\\n]*="app[.]gsm[.]mobile"',xml),xml
+  assert "androidx.test.runner.AndroidJUnitRunner" in xml
 feed=json.loads(Path('android-update.json').read_text())
 assert feed['versionCode']==5 and feed['sha256']==r['candidate_sha256'] and feed['size']==Path('GSM-Android-0.5.0-alpha.apk').stat().st_size
 assert Path('SHA256SUMS-Android.txt').read_text().split()[0]==r['candidate_sha256']
