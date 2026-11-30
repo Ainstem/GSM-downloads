@@ -1,6 +1,6 @@
 {
-  "source_commit": "56eeec83ced8251bea0eda1980648568aba4ab12",
-  "source_sha256": "6a41a9f145fa75eae55dbe348999143a03623e6a975f8b6a647729e1fbe78720",
+  "source_commit": "b42b33ed7aaa7178fdfbc4f5922ea2f3360dc625",
+  "source_sha256": "b12b5922543fa71b87affc9f8ae6b36044368cd553d9e0348fd7277a2d328ccb",
   "version": "0.16.2-alpha",
-  "request_id": "linux-exact-source-official-mirror"
+  "request_id": "linux-low-latency-native-notification"
 }
