@@ -27,8 +27,8 @@ for file in files:
    if attempt==4:raise
    time.sleep(3)
 previous=json.loads(subprocess.check_output(['gh','api',f'repos/{repo}/contents/update.json']))
-old=json.loads(base64.b64decode(previous['content']));assert tuple(map(int,old['version'].split('-')[0].split('.')))<(0,15,2),'Refusing channel downgrade or replacement'
-body={'message':'Publish verified desktop 0.15 update channel','sha':previous['sha'],'branch':'main','content':base64.b64encode(Path('update.json').read_bytes()).decode()}
+old=json.loads(base64.b64decode(previous['content']));assert tuple(map(int,old['version'].split('-')[0].split('.')))<tuple(map(int,version.split('-')[0].split('.'))),'Refusing channel downgrade or replacement'
+body={'message':'Publish verified desktop 0.16 update channel','sha':previous['sha'],'branch':'main','content':base64.b64encode(Path('update.json').read_bytes()).decode()}
 Path('/tmp/gsm-desktop-channel.json').write_text(json.dumps(body))
 subprocess.run(['gh','api','--method','PUT',f'repos/{repo}/contents/update.json','--input','/tmp/gsm-desktop-channel.json'],check=True,stdout=subprocess.DEVNULL)
 print('Public installers, corresponding media sources, checksums and update feed published')
