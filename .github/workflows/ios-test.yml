@@ -114,11 +114,20 @@ jobs:
         /tmp/gsm-replay-export-tests
 
         '
+    - name: Test asynchronous encoder backpressure and bounded audio grace
+      id: finalizechecks
+      continue-on-error: true
+      working-directory: source/mobile
+      run: 'swiftc targets/gsm-broadcast/CaptureFinalizeRetry.swift tests/native/capture-finalize.test.swift -o /tmp/gsm-finalize-tests
+
+        /tmp/gsm-finalize-tests
+
+        '
     - name: Require every independent preflight check
       env:
         PREFLIGHT_OK: ${{ steps.appchecks.outcome == 'success' && steps.packagechecks.outcome == 'success' && steps.sdkchecks.outcome
           == 'success' && steps.storechecks.outcome == 'success' && steps.profilechecks.outcome == 'success' && steps.audiochecks.outcome
-          == 'success' && steps.exportchecks.outcome == 'success' }}
+          == 'success' && steps.exportchecks.outcome == 'success' && steps.finalizechecks.outcome == 'success' }}
       run: test "$PREFLIGHT_OK" = true
     - name: Generate native iPhone project
       working-directory: source/mobile
@@ -149,9 +158,9 @@ jobs:
     - name: Build owned iPhone simulator application
       working-directory: source/mobile
       run: "if ! xcodebuild -workspace ios/GSM.xcworkspace -scheme GSM -configuration Release -sdk iphonesimulator -destination 'generic/platform=iOS\
-        \ Simulator' -arch \"$(uname -m)\" -derivedDataPath ios-sim-build CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO DEVELOPMENT_TEAM=\
-        \ COMPILER_INDEX_STORE_ENABLE=NO build > \"$GITHUB_WORKSPACE/iphone-simulator-build.log\" 2>&1; then\n  tail -150 \"$GITHUB_WORKSPACE/iphone-simulator-build.log\"\
-        \n  exit 1\nfi\n"
+        \ Simulator' ARCHS=\"$(uname -m)\" ONLY_ACTIVE_ARCH=YES -derivedDataPath ios-sim-build CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO\
+        \ DEVELOPMENT_TEAM= COMPILER_INDEX_STORE_ENABLE=NO build > \"$GITHUB_WORKSPACE/iphone-simulator-build.log\" 2>&1; then\n  tail\
+        \ -150 \"$GITHUB_WORKSPACE/iphone-simulator-build.log\"\n  exit 1\nfi\n"
     - name: Preserve exact simulator binary for test retries
       working-directory: source/mobile
       run: ditto -c -k --sequesterRsrc --keepParent ios-sim-build/Build/Products/Release-iphonesimulator/GSM.app "$GITHUB_WORKSPACE/GSM-simulator-app.zip"
