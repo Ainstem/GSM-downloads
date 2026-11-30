@@ -1,4 +1,4 @@
-name: Validate preserved GSM Android APK
+name: Validate exact preserved signed Android 0.5 candidate
 permissions:
   contents: write
   actions: read
@@ -8,13 +8,14 @@ concurrency:
 jobs:
   android:
     runs-on: ubuntu-24.04
-    timeout-minutes: 25
+    timeout-minutes: 30
     steps:
     - uses: actions/checkout@v4
     - name: Receive checksum-pinned test source without signing credentials
       env:
         GH_TOKEN: ${{ github.token }}
         GSM_SOURCE_ONLY: '1'
+        GSM_ANDROID_REQUEST_FILE: android-validation-request.json
       run: 'python3 -m venv /tmp/gsm-transfer-env
 
         /tmp/gsm-transfer-env/bin/pip -q install cryptography==46.0.3
@@ -24,16 +25,13 @@ jobs:
         python3 build-android.py fetch
 
         '
-    - name: Restore exact signed candidate from previous owned run
+    - name: Restore exact signed APK and instrumentation from owned build
       uses: actions/download-artifact@v4
       with:
-        name: gsm-android-validation-44669804196
-        run-id: 44669804196
+        name: gsm-android-validation-46366820140
+        run-id: 46366820140
         github-token: ${{ github.token }}
         path: .
-    - uses: actions/setup-node@v4
-      with:
-        node-version: '22'
     - uses: actions/setup-java@v4
       with:
         distribution: temurin
@@ -41,8 +39,10 @@ jobs:
     - uses: android-actions/setup-android@v3
       with:
         packages: platform-tools platforms;android-36 build-tools;36.0.0
-    - name: Verify preserved candidate signature and package
+    - name: Verify exact candidate checksum, build provenance, certificate and package
       run: python3 verify-android-candidate.py
+      env:
+        GH_TOKEN: ${{ github.token }}
     - name: Prepare owned emulator
       run: 'npm install --prefix "$RUNNER_TEMP/gsm-media-tools" --ignore-scripts --no-audit --no-fund @ffmpeg-installer/linux-x64@4.1.0
         @ffprobe-installer/linux-x64@5.2.0
@@ -74,16 +74,28 @@ jobs:
         disable-animations: true
         emulator-boot-timeout: 300
         emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none -camera-front none
-        script: python source/mobile/tests/android_smoke.py GSM-Android-0.2.0-alpha.apk
-    - name: Keep owned emulator diagnostics when validation fails
-      if: failure()
+        script: 'python source/mobile/tests/android_smoke.py GSM-Android-0.5.0-alpha.apk
+
+          adb install -r -t GSM-Android-instrumentation.apk
+
+          adb shell appops set app.gsm.mobile REQUEST_INSTALL_PACKAGES allow
+
+          adb shell am instrument -w app.gsm.mobile.test/androidx.test.runner.AndroidJUnitRunner | tee android-update-instrumentation.txt
+
+          python source/mobile/tests/android_update_smoke.py
+
+          '
+    - name: Keep owned emulator diagnostics
+      if: always()
       continue-on-error: true
       uses: actions/upload-artifact@v4
       with:
         name: gsm-android-validation-${{ github.run_id }}
         retention-days: 1
         if-no-files-found: ignore
-        path: 'GSM-Android-0.2.0-alpha.apk
+        path: 'GSM-Android-instrumentation.apk
+
+          GSM-Android-0.5.0-alpha.apk
 
           SHA256SUMS-Android.txt
 
@@ -91,22 +103,66 @@ jobs:
 
           android-replay-smoke.mp4
 
+          android-fullhd-60s.mp4
+
           android-failed-ui.xml
+
+
+          android-failed-windows.txt
+
+          android-memory.txt
+
+          android-update-instrumentation.txt
+
+          android-update.json
 
           '
     - name: Publish validated Android APK
       env:
         GH_TOKEN: ${{ github.token }}
-      run: "python3 - <<'PY'\nfrom pathlib import Path\nPath('android-release-notes.md').write_text('GSM para Android — 0.2.0\
-        \ alpha\\n\\nTema GSM clássico, biblioteca de clipes e prints, álbuns, marcadores, lixeira, conversas e integração\
-        \ com a conta/nuvem GSM. Replay e gravação de tela nativos, com autorização do Android.\\n\\nAPK independente: não\
-        \ precisa de Expo Go ou de computador para abrir. Inclui ARM de 32/64 bits e x86_64. Instale o arquivo GSM-Android-0.2.0-alpha.apk.\\\
-        n\\nValidado em emulador Android 15: navegação, gravação/replay e print decodificados. Versão alpha para teste em\
-        \ aparelhos reais; não é uma publicação na Play Store. Álbuns e aparência são locais ao celular. A captura de áudio\
-        \ interno depende das permissões do aplicativo capturado.\\n')\nPY\nif gh release view android-v0.2.0-alpha --repo\
-        \ \"$GITHUB_REPOSITORY\" >/dev/null 2>&1; then\n  echo 'Android release already exists; refusing replacement.'\n \
-        \ exit 1\nfi\ngh release create android-v0.2.0-alpha GSM-Android-0.2.0-alpha.apk SHA256SUMS-Android.txt --repo \"\
-        $GITHUB_REPOSITORY\" --title 'GSM Android 0.2.0 alpha' --notes-file android-release-notes.md --prerelease --latest=false\n"
+      run: 'cat > android-release-notes.md <<''NOTES''
+
+        GSM Android 0.5.0 alpha
+
+        Aviso automático de nova versão ao abrir o app e ao retornar após uma longa ausência. Atualização em Ajustes > Sobre
+        e atualizações: download em cache privado, SHA-256, pacote, versão e assinatura verificados antes da confirmação de
+        instalação do Android. A primeira instalação desta versão é manual; as próximas poderão ser feitas pelo app. Não instala
+        durante captura. Sem serviço de atualização ou consulta periódica em segundo plano.
+
+
+        Sem chat ou conversas integradas. Compartilhamento de arquivos pelo Android.
+
+        Replay de até 10 minutos em disco, controle flutuante GSM opcional, pausar/ativar, salvar e gravar. Salvamento com
+        integridade nativa, sem duplicar o arquivo; buffers reutilizados. Textos sem cortes.
+
+        Tema GSM vermelho por padrão; cinco presets com gradientes próprios e cartões iguais aos pessoais.
+
+        Captura H.264/AAC em Nativo, 480p, 720p, 1080p, 1440p e 2160p, 30/60 FPS e qualidade ajustável, sem ampliar a tela
+        artificialmente.
+
+        Reprodução com versões de Media3 alinhadas e liberação do player ao sair. Replay em arquivos temporários para reduzir
+        RAM.
+
+
+        Validado em emulador Android 15: gravação, replay, print, decodificação, abertura repetida de clipe e compartilhamento
+        do sistema sem envio.
+
+        APK independente para ARM32, ARM64 e x86_64. Atualiza a versão anterior com a mesma assinatura.
+
+        Versão alpha para testes em aparelhos reais. O uso de RAM varia conforme aparelho, captura e reprodução; não há garantia
+        de teto de 100 MB.
+
+        NOTES
+
+        if gh release view android-v0.5.0-alpha --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then echo ''Release already exists;
+        refusing replacement.''; exit 1; fi
+
+        gh release create android-v0.5.0-alpha GSM-Android-0.5.0-alpha.apk SHA256SUMS-Android.txt android-update.json --repo
+        "$GITHUB_REPOSITORY" --title ''GSM Android 0.5.0 alpha'' --notes-file android-release-notes.md --prerelease --latest=false
+
+        python3 publish-android-feed.py
+
+        '
     - name: Remove transient signing material
       if: always()
       run: rm -f android-private-build.json
