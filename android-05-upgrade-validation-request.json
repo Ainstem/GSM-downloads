@@ -1,0 +1,7 @@
+{
+  "baseline_sha256": "880b3b3f80ce69baf02e42a40056d5a5a1c948e18634f76e5c4a55d9ae763bea",
+  "target_sha256": "840fea0ce8a2b56122533f2a6556d39d1682688fb7b9c872ed57909cab148bc7",
+  "certificate_sha256": "ea397bc62e6186b95dd8ae1aeff51915300c08317d9caf426ab07bb6ebc4bfef",
+  "target_code": 5,
+  "request_id": "android04-to05-official-exact60-update"
+}
