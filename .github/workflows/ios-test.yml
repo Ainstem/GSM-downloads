@@ -157,6 +157,18 @@ jobs:
         python3 source/mobile/tests/ios_simulator.py inspect
 
         '
+    - name: Keep lightweight iPhone interface evidence
+      if: always()
+      uses: actions/upload-artifact@v4
+      with:
+        name: gsm-iphone-ui-${{ github.run_id }}
+        retention-days: 7
+        if-no-files-found: ignore
+        path: 'iphone-*.png
+
+          iphone-ui-results.xml
+
+          .maestro/tests/**'
     - name: Keep iPhone build and validation diagnostics
       if: always()
       uses: actions/upload-artifact@v4
@@ -198,8 +210,9 @@ jobs:
         \ Apps podem bloquear captura de vídeo/áudio. Mudanças de orientação que não permitam preservar todos os quadros no\
         \ MP4 são informadas.\nNOTES\nif gh release view ios-v0.6.0-test.1 --repo \"$GITHUB_REPOSITORY\" >/dev/null 2>&1;\
         \ then\n  echo 'Refusing replacement of an existing tested iPhone package.'\n  exit 1\nfi\ngh release create ios-v0.6.0-test.1\
-        \ GSM-iPhone-0.6.0-test.ipa GSM-iPhone-0.6.0-test.metadata.json SHA256SUMS-iPhone.txt --repo \"$GITHUB_REPOSITORY\"\
-        \ --title 'GSM iPhone 0.6.0 teste' --notes-file iphone-release-notes.md --prerelease --latest=false\n"
+        \ GSM-iPhone-0.6.0-test.ipa GSM-iPhone-0.6.0-test.metadata.json SHA256SUMS-iPhone.txt source/mobile/INSTALL-IPHONE-LINUX.txt\
+        \ --repo \"$GITHUB_REPOSITORY\" --title 'GSM iPhone 0.6.0 teste' --notes-file iphone-release-notes.md --prerelease\
+        \ --latest=false\n"
     - name: Remove temporary source-access material
       if: always()
       run: rm -f ios-private-build.json
