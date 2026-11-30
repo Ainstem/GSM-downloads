@@ -1,4 +1,4 @@
-name: Retest preserved GSM iPhone binary and publish
+name: Rebuild signed simulator and validate preserved GSM iPhone IPA
 'on':
   push:
     branches:
@@ -12,9 +12,9 @@ concurrency:
   group: gsm-iphone-test-release
   cancel-in-progress: true
 jobs:
-  iphone-ui-retry:
+  iphone-ui-rebuild:
     runs-on: macos-26
-    timeout-minutes: 20
+    timeout-minutes: 55
     env:
       CI: '1'
       EXPO_NO_TELEMETRY: '1'
@@ -157,60 +157,244 @@ jobs:
     - uses: maxim-lobanov/setup-xcode@v1
       with:
         xcode-version: latest-stable
-    - name: Verify original IPA and boot exact preserved simulator application
+    - name: Require identical production code and original device IPA
       run: |-
+        python3 - <<'PYCODE'
+        import hashlib, json, platform
+        from pathlib import Path
+        assert platform.system() == 'Darwin' and platform.machine() == 'arm64', 'Use the free macos-26 ARM runner'
+        root = Path('source/mobile')
+        entries = []
+        for path in sorted(root.rglob('*')):
+            relative = path.relative_to(root)
+            if relative.parts[0] == 'tests':
+                continue
+            assert not path.is_symlink(), str(path)
+            if not path.is_file():
+                continue
+            content = path.read_bytes()
+            blob = hashlib.sha1(b'blob ' + str(len(content)).encode() + b'\0' + content).hexdigest()
+            entries.append({'mode':'100755' if path.stat().st_mode & 0o111 else '100644',
+                            'path':'mobile/' + relative.as_posix(), 'sha':blob})
+        entries.sort(key=lambda item:item['path'])
+        encoded = json.dumps(entries, sort_keys=True, separators=(',', ':')).encode()
+        actual = hashlib.sha256(encoded).hexdigest()
+        assert len(entries) == 104 and actual == '958fb2d81cbc23723bb136891c8c04c37d30dddc776fca61d37b16e4ebb2ee81', (len(entries), actual)
+        Path('iphone-production-tree-sha256.txt').write_text(actual + '\n')
+        provenance_path = Path('iphone-ui-retry-provenance.json')
+        provenance = json.loads(provenance_path.read_text())
+        provenance['rebuilt_simulator_production_files'] = len(entries)
+        provenance['rebuilt_simulator_production_tree_sha256'] = actual
+        provenance_path.write_text(json.dumps(provenance, indent=2) + '\n')
+        print('PASS: all 104 production mobile files exactly match the retained IPA source by Git blob SHA and executable mode')
+        PYCODE
         python3 source/mobile/scripts/ios_ipa.py check GSM-iPhone-0.6.0-test.ipa --ios-version 18.0
         shasum -a 256 -c SHA256SUMS-iPhone.txt
-        ditto -x -k GSM-simulator-app.zip preserved-simulator
-        python3 - <<'SIMCODE'
+    - uses: actions/setup-node@v4
+      with:
+        node-version: '22'
+    - name: Generate only simulator native project
+      working-directory: source/mobile
+      run: |-
+        npm ci
+        node scripts/sync-ios-shared.cjs
+        npx expo prebuild --platform ios --clean --no-install
+        cd ios
+        pod install
+    - name: Build simulator using Xcode simulated entitlements and ad-hoc identity
+      working-directory: source/mobile
+      run: |-
+        if ! xcodebuild -workspace ios/GSM.xcworkspace -scheme GSM -configuration Release \
+          -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' \
+          ARCHS="$(uname -m)" ONLY_ACTIVE_ARCH=YES -derivedDataPath ios-sim-build \
+          CODE_SIGNING_ALLOWED=YES CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY=- \
+          CODE_SIGN_STYLE=Manual DEVELOPMENT_TEAM= PROVISIONING_PROFILE_SPECIFIER= PROVISIONING_PROFILE= \
+          COMPILER_INDEX_STORE_ENABLE=NO build > "$GITHUB_WORKSPACE/iphone-simulator-build.log" 2>&1; then
+          tail -160 "$GITHUB_WORKSPACE/iphone-simulator-build.log"
+          exit 1
+        fi
+    - name: Require Xcode simulator sections and neutral macOS signatures
+      run: |-
+        python3 - <<'PYCODE'
+        import json, os, plistlib, struct, subprocess
         from pathlib import Path
-        import plistlib, subprocess, tempfile
-        root=Path('preserved-simulator/GSM.app')
-        bundles=sorted(root.glob('PlugIns/*.appex'))+[root]
-        expected={'app.gsm.mobile','app.gsm.mobile.broadcast','app.gsm.mobile.controls'}
-        assert len(bundles)==3
-        nested=sorted(list(root.rglob('*.dylib'))+[p for p in root.rglob('*.framework') if p.is_dir()],key=lambda p:len(p.parts),reverse=True)
-        with tempfile.NamedTemporaryFile(suffix='.plist') as empty:
-            empty.write(plistlib.dumps({}));empty.flush()
-            for code in nested:
-                executable=code if code.is_file() else code/plistlib.loads((code/'Info.plist').read_bytes())['CFBundleExecutable']
-                executable.chmod(executable.stat().st_mode | 0o111)
-                subprocess.run(['codesign','--force','--sign','-','--entitlements',empty.name,str(code)],check=True)
+
+        app = Path('source/mobile/ios-sim-build/Build/Products/Release-iphonesimulator/GSM.app')
+        derived = Path('source/mobile/ios-sim-build')
+        expected = {'app.gsm.mobile', 'app.gsm.mobile.broadcast', 'app.gsm.mobile.controls'}
+        bundles = sorted(app.glob('PlugIns/*.appex')) + [app]
+        assert len(bundles) == 3
+        reports = []
+
+        def sections(binary):
+            size = binary.stat().st_size
+            with binary.open('rb') as stream:
+                header = stream.read(32)
+                assert len(header) == 32 and header[:4] == b'\xcf\xfa\xed\xfe', str(binary)
+                _, cpu, _, kind, count, length, _, _ = struct.unpack('<8I', header)
+                assert cpu == 0x0100000C and kind == 2 and 0 < count < 65536
+                assert length <= size - 32
+                commands = stream.read(length)
+                position = 0
+                result = {}
+                platforms = []
+                for _ in range(count):
+                    command, command_size = struct.unpack_from('<II', commands, position)
+                    assert command_size >= 8 and position + command_size <= len(commands)
+                    if command == 0x32:
+                        platforms.append(struct.unpack_from('<I', commands, position + 8)[0])
+                    if command == 0x19:
+                        assert command_size >= 72
+                        number = struct.unpack_from('<I', commands, position + 64)[0]
+                        assert 72 + number * 80 <= command_size
+                        for index in range(number):
+                            offset = position + 72 + index * 80
+                            name = commands[offset:offset + 16].rstrip(b'\0')
+                            segment = commands[offset + 16:offset + 32].rstrip(b'\0')
+                            if segment == b'__TEXT' and name in (b'__entitlements', b'__ents_der'):
+                                section_size = struct.unpack_from('<Q', commands, offset + 40)[0]
+                                file_offset = struct.unpack_from('<I', commands, offset + 48)[0]
+                                assert 0 < section_size < 1024 * 1024 and file_offset + section_size <= size
+                                stream.seek(file_offset)
+                                result[name.decode()] = stream.read(section_size)
+                    position += command_size
+                assert position == len(commands) and platforms == [7], 'Expected arm64 iOS Simulator image'
+                assert set(result) == {'__entitlements', '__ents_der'}, 'Missing Xcode simulator entitlement sections: ' + str(binary)
+                return result
+
         for bundle in bundles:
-            info=plistlib.loads((bundle/'Info.plist').read_bytes())
-            identifier=info['CFBundleIdentifier'];assert identifier in expected
-            entitlements={'application-identifier':identifier,'keychain-access-groups':[identifier],'com.apple.security.application-groups':['group.app.gsm.mobile']}
-            with tempfile.NamedTemporaryFile(suffix='.plist') as target:
-                target.write(plistlib.dumps(entitlements));target.flush()
-                subprocess.run(['codesign','--force','--sign','-','--entitlements',target.name,str(bundle)],check=True)
-            actual=plistlib.loads(subprocess.check_output(['codesign','-d','--entitlements',':-',str(bundle)],stderr=subprocess.DEVNULL))
-            assert actual==entitlements
-        subprocess.run(['codesign','--verify','--deep','--strict',str(root)],check=True)
-        print('Simulator-only local identity and Keychain/AppGroup access verified; original device IPA and simulator ZIP untouched')
-        SIMCODE
-        python3 source/mobile/tests/ios_simulator.py boot preserved-simulator/GSM.app
-    - name: Validate latest navigation flow on preserved iPhone 14 application
+            info = plistlib.loads((bundle / 'Info.plist').read_bytes())
+            identifier = info['CFBundleIdentifier']
+            assert identifier in expected
+            payloads = sections(bundle / info['CFBundleExecutable'])
+            simulated = plistlib.loads(payloads['__entitlements'].rstrip(b'\0'))
+            assert simulated['application-identifier'] == identifier, (identifier, simulated)
+            assert simulated['com.apple.security.application-groups'] == ['group.app.gsm.mobile']
+            if 'keychain-access-groups' in simulated:
+                assert identifier in simulated['keychain-access-groups'], simulated
+            matches = []
+            for path in derived.rglob('*-Simulated.xcent'):
+                candidate = plistlib.loads(path.read_bytes())
+                if candidate == simulated:
+                    der = Path(str(path) + '.der')
+                    if der.is_file():
+                        matches.append((path, der))
+            assert len(matches) == 1, ('Expected one matching Xcode-generated Simulated.xcent/DER', identifier, matches)
+            path, der = matches[0]
+            expected_der = der.read_bytes()
+            assert expected_der and payloads['__ents_der'].startswith(expected_der)
+            assert not payloads['__ents_der'][len(expected_der):].strip(b'\0'), 'Unexpected DER section data'
+            displayed = subprocess.run(['codesign', '--display', '--entitlements', ':-', str(bundle)],
+                                       text=True, capture_output=True, check=True)
+            signature = {}
+            for output in (displayed.stdout, displayed.stderr):
+                start = output.find('<?xml')
+                if start < 0:
+                    start = output.find('<plist')
+                end = output.find('</plist>', start)
+                if start >= 0 and end >= 0:
+                    signature = plistlib.loads(output[start:end + len('</plist>')].encode())
+                    break
+            assert set(signature) <= {'get-task-allow', 'com.apple.security.get-task-allow'}, (identifier, signature)
+            identity = subprocess.run(['codesign', '--display', '--verbose=4', str(bundle)],
+                                      text=True, capture_output=True, check=True)
+            assert 'Signature=adhoc' in identity.stdout + identity.stderr
+            assert 'TeamIdentifier=not set' in identity.stdout + identity.stderr
+            reports.append({'identifier':identifier, 'simulated_entitlements':simulated,
+                            'macos_signature_entitlements':signature,
+                            'xcode_simulated_xcent':str(path), 'xcode_simulated_der':str(der)})
+        assert {report['identifier'] for report in reports} == expected
+        subprocess.run(['codesign', '--verify', '--deep', '--strict', str(app)], check=True)
+        Path('iphone-simulator-entitlements.json').write_text(json.dumps(reports, indent=2) + '\n')
+        print('PASS: Xcode embedded simulator App ID/App Group/DER sections; actual ad-hoc macOS signatures contain no iOS capabilities')
+        PYCODE
+    - name: Boot Xcode-signed simulator and retain actual launch errors
+      run: |-
+        python3 - <<'PYCODE'
+        import runpy, subprocess, sys
+        from pathlib import Path
+        from unittest.mock import patch
+        original = subprocess.check_output
+        log = Path('iphone-simulator-launch.log')
+
+        def checked(*arguments, **keywords):
+            try:
+                output = original(*arguments, **keywords)
+            except subprocess.CalledProcessError as error:
+                output = error.output or error.stderr or ''
+                if isinstance(output, bytes):
+                    output = output.decode(errors='replace')
+                with log.open('a') as target:
+                    target.write(repr(arguments[0]) + '\n' + output + '\n')
+                print(output, flush=True)
+                raise
+            text = output.decode(errors='replace') if isinstance(output, bytes) else output
+            with log.open('a') as target:
+                target.write(repr(arguments[0]) + '\n' + text + '\n')
+            return output
+
+        sys.argv = ['source/mobile/tests/ios_simulator.py', 'boot',
+                    'source/mobile/ios-sim-build/Build/Products/Release-iphonesimulator/GSM.app']
+        with patch('subprocess.check_output', side_effect=checked):
+            runpy.run_path(sys.argv[0], run_name='__main__')
+        PYCODE
+    - name: Validate complete navigation and restart on Xcode-built iPhone 14 application
       run: |-
         curl -fL --retry 3 https://github.com/mobile-dev-inc/Maestro/releases/download/cli-2.13.0/maestro.zip -o "$RUNNER_TEMP/maestro.zip"
         unzip -q "$RUNNER_TEMP/maestro.zip" -d "$RUNNER_TEMP/gsm-maestro"
         MAESTRO="$RUNNER_TEMP/gsm-maestro/maestro/bin/maestro"
+        "$MAESTRO" test --help > maestro-test-help.txt
+        python3 -c "from pathlib import Path; text=Path('maestro-test-help.txt').read_text(); assert '--debug-output' in text and '--test-output-dir' in text"
         "$MAESTRO" --device "$(cat iphone-simulator-udid.txt)" test source/mobile/tests/ios_smoke.yaml \
           -e SCREENSHOT_DIR="." --debug-output "$GITHUB_WORKSPACE/maestro-debug" \
           --test-output-dir "$GITHUB_WORKSPACE/maestro-output" --format JUNIT --output "$GITHUB_WORKSPACE/iphone-ui-results.xml"
         xcrun simctl io "$(cat iphone-simulator-udid.txt)" screenshot iphone-final.png
         python3 source/mobile/tests/ios_simulator.py inspect
-    - name: Capture final owned simulator state
+    - name: Always retain simulator launch and crash diagnostics
       if: always()
       continue-on-error: true
-      run: |
-        if [ -f iphone-simulator-udid.txt ]; then
-          xcrun simctl io "$(cat iphone-simulator-udid.txt)" screenshot iphone-ui-last.png
-        fi
-    - name: Keep preserved-binary interface evidence
+      run: |-
+        python3 - <<'PYCODE'
+        import shutil, subprocess
+        from pathlib import Path
+
+        def capture(arguments, destination):
+            try:
+                result = subprocess.run(arguments, text=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=90)
+                Path(destination).write_text(result.stdout)
+                print('Diagnostic:', destination, 'exit', result.returncode)
+            except Exception as error:
+                Path(destination).write_text(repr(error))
+
+        udid_file = Path('iphone-simulator-udid.txt')
+        roots = [Path.home() / 'Library/Logs/DiagnosticReports']
+        if udid_file.is_file():
+            udid = udid_file.read_text().strip()
+            capture(['xcrun', 'simctl', 'spawn', udid, 'log', 'show', '--style', 'compact', '--last', '20m',
+                     '--predicate', 'process == "GSM" OR process == "amfid" OR process == "securityd" OR process == "runningboardd"'],
+                    'iphone-simulator-system.log')
+            capture(['xcrun', 'simctl', 'io', udid, 'screenshot', 'iphone-ui-last.png'], 'iphone-screenshot.log')
+            roots.append(Path.home() / 'Library/Developer/CoreSimulator/Devices' / udid / 'data/Library/Logs')
+        crashes = Path('iphone-crashes')
+        crashes.mkdir(exist_ok=True)
+        for root in roots:
+            if root.is_dir():
+                for pattern in ('GSM*.ips', 'GSM*.crash'):
+                    for path in root.rglob(pattern):
+                        if path.is_file():
+                            shutil.copy2(path, crashes / path.name)
+        xcents = Path('iphone-simulator-xcents')
+        xcents.mkdir(exist_ok=True)
+        for path in Path('source/mobile/ios-sim-build').rglob('*.xcent*'):
+            if path.is_file():
+                shutil.copy2(path, xcents / (str(path.relative_to('source/mobile/ios-sim-build')).replace('/', '__')))
+        print('Collected simulator launch stderr, system log, generated entitlement files, and GSM crash reports where available')
+        PYCODE
+    - name: Keep signed-simulator interface and launch evidence
       if: always()
       uses: actions/upload-artifact@v4
       with:
-        name: gsm-iphone-ui-retry-${{ github.run_id }}
+        name: gsm-iphone-ui-rebuild-${{ github.run_id }}
         retention-days: 7
         if-no-files-found: ignore
         path: |-
@@ -221,6 +405,11 @@ jobs:
           maestro-debug/**
           maestro-test-help.txt
           maestro-output/**
+          iphone-*.log
+          iphone-production-tree-sha256.txt
+          iphone-simulator-entitlements.json
+          iphone-crashes/**
+          iphone-simulator-xcents/**
     - name: Require producer IPA and manifest hashes to remain unchanged
       run: |-
         python3 - <<'PYCODE'

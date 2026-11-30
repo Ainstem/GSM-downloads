@@ -6,7 +6,7 @@
   "minimum_ios": "18.0",
   "device": "iPhone14",
   "signing": "adhoc-for-AltStore-no-Apple-credentials",
-  "validation_attempt": "complete-simulator-signing-and-secure-restart",
+  "validation_attempt": "xcode-simulator-linked-entitlements-production-ipa-unchanged",
   "reuse_run_id": 46416770103,
   "reuse_artifact_id": 15378370727,
   "reuse_artifact_sha256": "5cb80606324ff3c79b580e300fe13a36eb590b101e4482305c625de32b79e572",
