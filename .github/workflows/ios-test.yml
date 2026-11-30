@@ -69,11 +69,11 @@ jobs:
 
         FAIL=0
 
-        xcrun swiftc -swift-version 5 -typecheck -parse-as-library -application-extension -target arm64-apple-ios18.0 -sdk
-        "$SDK" targets/gsm-broadcast/*.swift || FAIL=1
+        xcrun swiftc -swift-version 5 -typecheck -parse-as-library -application-extension -target arm64-apple-ios18.0 -sdk "$SDK" targets/gsm-broadcast/*.swift
+        || FAIL=1
 
-        xcrun swiftc -swift-version 5 -typecheck -parse-as-library -application-extension -target arm64-apple-ios18.0 -sdk
-        "$SDK" targets/gsm-controls/*.swift targets/gsm-controls/_shared/*.swift || FAIL=1
+        xcrun swiftc -swift-version 5 -typecheck -parse-as-library -application-extension -target arm64-apple-ios18.0 -sdk "$SDK" targets/gsm-controls/*.swift
+        targets/gsm-controls/_shared/*.swift || FAIL=1
 
         xcrun swiftc -swift-version 5 -typecheck -parse-as-library -target arm64-apple-ios15.1 -sdk "$SDK" targets/gsm-controls/_shared/*.swift
         || FAIL=1
@@ -104,11 +104,21 @@ jobs:
       run: 'swiftc targets/gsm-broadcast/CaptureAudioMixer.swift tests/native/capture-audio-mixer.test.swift -o /tmp/gsm-audio-test
 
         /tmp/gsm-audio-test'
+    - name: Test actual MP4 passthrough exports and five-minute recovery
+      id: exportchecks
+      continue-on-error: true
+      working-directory: source/mobile
+      run: 'xcrun swiftc -swift-version 5 -D GSM_REPLAY_STORE_TESTS -target "$(uname -m)-apple-macosx13.0" modules/gsm-capture/ios/ReplayStore.swift
+        modules/gsm-capture/ios/ReplayExporter.swift tests/native/replay-export.test.swift -o /tmp/gsm-replay-export-tests
+
+        /tmp/gsm-replay-export-tests
+
+        '
     - name: Require every independent preflight check
       env:
         PREFLIGHT_OK: ${{ steps.appchecks.outcome == 'success' && steps.packagechecks.outcome == 'success' && steps.sdkchecks.outcome
           == 'success' && steps.storechecks.outcome == 'success' && steps.profilechecks.outcome == 'success' && steps.audiochecks.outcome
-          == 'success' }}
+          == 'success' && steps.exportchecks.outcome == 'success' }}
       run: test "$PREFLIGHT_OK" = true
     - name: Generate native iPhone project
       working-directory: source/mobile
@@ -125,6 +135,9 @@ jobs:
         \ -derivedDataPath ios-build CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO DEVELOPMENT_TEAM= COMPILER_INDEX_STORE_ENABLE=NO\
         \ build > \"$GITHUB_WORKSPACE/iphone-device-build.log\" 2>&1; then\n  tail -150 \"$GITHUB_WORKSPACE/iphone-device-build.log\"\
         \n  exit 1\nfi\n"
+    - name: Preserve exact physical iPhone binary for packaging retries
+      working-directory: source/mobile
+      run: ditto -c -k --sequesterRsrc --keepParent ios-build/Build/Products/Release-iphoneos/GSM.app "$GITHUB_WORKSPACE/GSM-device-app.zip"
     - name: Package ad-hoc signed IPA for free AltStore resigning
       working-directory: source/mobile
       run: 'python3 scripts/ios_ipa.py package --app ios-build/Build/Products/Release-iphoneos/GSM.app --output-dir "$GITHUB_WORKSPACE"
@@ -135,10 +148,10 @@ jobs:
         '
     - name: Build owned iPhone simulator application
       working-directory: source/mobile
-      run: "if ! xcodebuild -workspace ios/GSM.xcworkspace -scheme GSM -configuration Release -sdk iphonesimulator -destination\
-        \ 'generic/platform=iOS Simulator' -arch \"$(uname -m)\" -derivedDataPath ios-sim-build CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO\
-        \ DEVELOPMENT_TEAM= COMPILER_INDEX_STORE_ENABLE=NO build > \"$GITHUB_WORKSPACE/iphone-simulator-build.log\" 2>&1;\
-        \ then\n  tail -150 \"$GITHUB_WORKSPACE/iphone-simulator-build.log\"\n  exit 1\nfi\n"
+      run: "if ! xcodebuild -workspace ios/GSM.xcworkspace -scheme GSM -configuration Release -sdk iphonesimulator -destination 'generic/platform=iOS\
+        \ Simulator' -arch \"$(uname -m)\" -derivedDataPath ios-sim-build CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO DEVELOPMENT_TEAM=\
+        \ COMPILER_INDEX_STORE_ENABLE=NO build > \"$GITHUB_WORKSPACE/iphone-simulator-build.log\" 2>&1; then\n  tail -150 \"$GITHUB_WORKSPACE/iphone-simulator-build.log\"\
+        \n  exit 1\nfi\n"
     - name: Preserve exact simulator binary for test retries
       working-directory: source/mobile
       run: ditto -c -k --sequesterRsrc --keepParent ios-sim-build/Build/Products/Release-iphonesimulator/GSM.app "$GITHUB_WORKSPACE/GSM-simulator-app.zip"
@@ -149,8 +162,8 @@ jobs:
 
         unzip -q /tmp/maestro.zip -d /tmp/gsm-maestro
 
-        /tmp/gsm-maestro/maestro/bin/maestro --device "$(cat iphone-simulator-udid.txt)" test source/mobile/tests/ios_smoke.yaml
-        --format JUNIT --output iphone-ui-results.xml
+        /tmp/gsm-maestro/maestro/bin/maestro --device "$(cat iphone-simulator-udid.txt)" test source/mobile/tests/ios_smoke.yaml --format
+        JUNIT --output iphone-ui-results.xml
 
         xcrun simctl io "$(cat iphone-simulator-udid.txt)" screenshot iphone-final.png
 
@@ -192,27 +205,28 @@ jobs:
 
           .maestro/tests/**
 
+
+          GSM-device-app.zip
+
           '
     - name: Publish validated iPhone test package
       env:
         GH_TOKEN: ${{ github.token }}
-      run: "cat > iphone-release-notes.md <<'NOTES'\nTeste nativo do GSM para iPhone 14 com iOS 18 ou mais recente.\n\nInstale\
-        \ pelo SideStore (Linux via iLoader oficial) ou AltStore Classic usando sua conta Apple gratuita. O pacote usa assinatura\
-        \ ad-hoc apenas para preservar os recursos que o instalador precisa reassinar; não instala diretamente pelo Safari\
-        \ e não foi publicado na App Store. Mantenha todas as extensões ao instalar. Contas gratuitas precisam renovar os\
-        \ apps a cada 7 dias.\n\nBiblioteca, álbuns, temas GSM, importação, reprodução, recorte, compartilhamento do iOS e\
-        \ sincronização opcional da biblioteca. ReplayKit com gravação/replay, resolução/FPS/qualidade selecionados, duração\
-        \ personalizada de 15 segundos a 10 minutos, áudio do app e microfone misturados para reprodução comum. Controles\
-        \ GSM na Central de Controle para salvar, pausar/retomar e abrir gravação; iniciar transmissão exige confirmação do\
-        \ iOS.\n\nExportação MP4 sem recodificar o vídeo, armazenamento temporário em disco, recuperação de arquivos pendentes\
-        \ e som original de confirmação após salvamento. As verificações de compilação, armazenamento, áudio e interface foram\
-        \ automatizadas. Captura ReplayKit, assinatura gratuita e desempenho em jogos precisam da validação no iPhone físico.\
-        \ Apps podem bloquear captura de vídeo/áudio. Mudanças de orientação que não permitam preservar todos os quadros no\
-        \ MP4 são informadas.\nNOTES\nif gh release view ios-v0.6.0-test.1 --repo \"$GITHUB_REPOSITORY\" >/dev/null 2>&1;\
-        \ then\n  echo 'Refusing replacement of an existing tested iPhone package.'\n  exit 1\nfi\ngh release create ios-v0.6.0-test.1\
-        \ GSM-iPhone-0.6.0-test.ipa GSM-iPhone-0.6.0-test.metadata.json SHA256SUMS-iPhone.txt source/mobile/INSTALL-IPHONE-LINUX.txt\
-        \ --repo \"$GITHUB_REPOSITORY\" --title 'GSM iPhone 0.6.0 teste' --notes-file iphone-release-notes.md --prerelease\
-        \ --latest=false\n"
+      run: "cat > iphone-release-notes.md <<'NOTES'\nTeste nativo do GSM para iPhone 14 com iOS 18 ou mais recente.\n\nInstale pelo\
+        \ SideStore (Linux via iLoader oficial) ou AltStore Classic usando sua conta Apple gratuita. O pacote usa assinatura ad-hoc\
+        \ apenas para preservar os recursos que o instalador precisa reassinar; não instala diretamente pelo Safari e não foi publicado\
+        \ na App Store. Mantenha todas as extensões ao instalar. Contas gratuitas precisam renovar os apps a cada 7 dias.\n\nBiblioteca,\
+        \ álbuns, temas GSM, importação, reprodução, recorte, compartilhamento do iOS e sincronização opcional da biblioteca. ReplayKit\
+        \ com gravação/replay, resolução/FPS/qualidade selecionados, duração personalizada de 15 segundos a 10 minutos, áudio do app\
+        \ e microfone misturados para reprodução comum. Controles GSM na Central de Controle para salvar, pausar/retomar e abrir gravação;\
+        \ iniciar transmissão exige confirmação do iOS.\n\nExportação MP4 sem recodificar o vídeo, armazenamento temporário em disco,\
+        \ recuperação de arquivos pendentes e som original de confirmação após salvamento. As verificações de compilação, armazenamento,\
+        \ áudio e interface foram automatizadas. Captura ReplayKit, assinatura gratuita e desempenho em jogos precisam da validação\
+        \ no iPhone físico. Apps podem bloquear captura de vídeo/áudio. Mudanças de orientação que não permitam preservar todos os quadros\
+        \ no MP4 são informadas.\nNOTES\nif gh release view ios-v0.6.0-test.1 --repo \"$GITHUB_REPOSITORY\" >/dev/null 2>&1; then\n\
+        \  echo 'Refusing replacement of an existing tested iPhone package.'\n  exit 1\nfi\ngh release create ios-v0.6.0-test.1 GSM-iPhone-0.6.0-test.ipa\
+        \ GSM-iPhone-0.6.0-test.metadata.json SHA256SUMS-iPhone.txt source/mobile/INSTALL-IPHONE-LINUX.txt --repo \"$GITHUB_REPOSITORY\"\
+        \ --title 'GSM iPhone 0.6.0 teste' --notes-file iphone-release-notes.md --prerelease --latest=false\n"
     - name: Remove temporary source-access material
       if: always()
       run: rm -f ios-private-build.json

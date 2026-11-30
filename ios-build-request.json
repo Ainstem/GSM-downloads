@@ -1,10 +1,10 @@
 {
-  "source_commit": "69e3133917fbe0f5c44bb250adbc398616be765e",
-  "source_sha256": "8c9bc67e183ad791601ac319c1327efe147fb27eb34a0f4be8b0a5e616c10bfd",
+  "source_commit": "fdf3992f4fe861d07ab4871ec11b0a36f1a7b84f",
+  "source_sha256": "68d42e1592c1a31a944036bdfa922a0d984b4c135cc6e86cf7a61d255bf63502",
   "version": "0.6.0",
   "ios_build": "1",
   "minimum_ios": "18.0",
   "device": "iPhone14",
   "signing": "adhoc-for-AltStore-no-Apple-credentials",
-  "validation_attempt": "coremedia-sdk-fix"
+  "validation_attempt": "prebuilt-framework-mode-and-real-mp4-export"
 }
