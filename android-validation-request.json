@@ -1,12 +1,12 @@
 {
   "version": "0.5.0-alpha",
-  "source_commit": "96964cdf3b67fbdf0f2cd87843171d056b2d2a70",
-  "source_sha256": "2f36693f449ec3fe5ec71d47369328be3ed0e115ae8fe2feb3ad429859074d57",
+  "source_commit": "dc05becd19ad2e686eaeb72c8d9f8d17dc6aefd7",
+  "source_sha256": "5a1ac91833f317b6dc356e340e8cf84643d195a0beb75efe9802035f7978bd5f",
   "certificate_sha256": "ea397bc62e6186b95dd8ae1aeff51915300c08317d9caf426ab07bb6ebc4bfef",
-  "candidate_sha256": "fb2c74778a9fb9900b10faaa613dd4c50258279bb1af7715ab48c363dd9908fe",
-  "instrumentation_sha256": "76524262a1f329db4923b8878c169ea18366cdb64f7dba13f01581e8823dcc73",
-  "artifact_run_id": 46366820140,
-  "artifact_request_commit": "8fb3b32f3d793e7e4a8424d27d05162eefd1ec1b",
-  "candidate_source_commit": "a0d96108bc37acc1654a1f303f08743dec2a42b1",
-  "request_id": "android05-preserved-native-window-2"
+  "candidate_sha256": "840fea0ce8a2b56122533f2a6556d39d1682688fb7b9c872ed57909cab148bc7",
+  "instrumentation_sha256": "b32caed3d56ba6f4b715a4088087f415035ce48226f19a3ea84f0717f3b65887",
+  "artifact_run_id": 46372115261,
+  "artifact_request_commit": "1e7ffca87161bc06b5fb6144b2060f7a19712bbe",
+  "candidate_source_commit": "13e4e5908d1b74fdd91083c23dfa2ba7d435bfb0",
+  "request_id": "android05-exact-60s-video-stream"
 }
