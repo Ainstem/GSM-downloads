@@ -13,12 +13,13 @@ concurrency:
   cancel-in-progress: true
 jobs:
   iphone-ui-retry:
-    runs-on: macos-15
+    runs-on: macos-26
     timeout-minutes: 20
     env:
       CI: '1'
       EXPO_NO_TELEMETRY: '1'
       GSM_IOS_BUILD_NUMBER: '1'
+      MAESTRO_CLI_NO_ANALYTICS: '1'
     steps:
     - uses: actions/checkout@v4
     - uses: actions/setup-python@v5
@@ -167,11 +168,9 @@ jobs:
         curl -fL --retry 3 https://github.com/mobile-dev-inc/Maestro/releases/download/cli-2.13.0/maestro.zip -o "$RUNNER_TEMP/maestro.zip"
         unzip -q "$RUNNER_TEMP/maestro.zip" -d "$RUNNER_TEMP/gsm-maestro"
         MAESTRO="$RUNNER_TEMP/gsm-maestro/maestro/bin/maestro"
-        "$MAESTRO" test --help > maestro-test-help.txt
-        python3 -c "from pathlib import Path; assert '--debug-output' in Path('maestro-test-help.txt').read_text()"
         "$MAESTRO" --device "$(cat iphone-simulator-udid.txt)" test source/mobile/tests/ios_smoke.yaml \
-          -e SCREENSHOT_DIR="$GITHUB_WORKSPACE" --debug-output "$GITHUB_WORKSPACE/maestro-debug" \
-          --format JUNIT --output "$GITHUB_WORKSPACE/iphone-ui-results.xml"
+          -e SCREENSHOT_DIR="." --debug-output "$GITHUB_WORKSPACE/maestro-debug" \
+          --test-output-dir "$GITHUB_WORKSPACE/maestro-output" --format JUNIT --output "$GITHUB_WORKSPACE/iphone-ui-results.xml"
         xcrun simctl io "$(cat iphone-simulator-udid.txt)" screenshot iphone-final.png
         python3 source/mobile/tests/ios_simulator.py inspect
     - name: Capture final owned simulator state
@@ -195,6 +194,7 @@ jobs:
           iphone-ui-retry-provenance.json
           maestro-debug/**
           maestro-test-help.txt
+          maestro-output/**
     - name: Require producer IPA and manifest hashes to remain unchanged
       run: |-
         python3 - <<'PYCODE'
