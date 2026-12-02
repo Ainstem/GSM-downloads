@@ -1,6 +1,6 @@
 """Public, secret-free Android build request and artifact validation."""
 import hashlib, json, re
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 PERMANENT_CERTIFICATE_SHA256 = 'ea397bc62e6186b95dd8ae1aeff51915300c08317d9caf426ab07bb6ebc4bfef'
 PC_SAVE_SOUND_SHA256 = '415f95a1d907ca740280b1e6a35a707d0802ca5962bcf2ddf8b2e2fa26e71beb'
 
@@ -37,10 +37,37 @@ def validate_mobile_source(root,config):
     if hashlib.sha256(sound.read_bytes()).hexdigest()!=config['sound_sha256']:
         raise ValueError('Android save sound differs from original PC resource')
 
-def validate_packaged_sound(archive,config):
-    matches=[name for name in archive.namelist() if name=='res/raw/gsm_clip_saved.wav']
-    if len(matches)!=1 or hashlib.sha256(archive.read(matches[0])).hexdigest()!=config['sound_sha256']:
+def validate_packaged_sound(archive,config,resource_dump):
+    # AAPT2 may shorten res/raw/gsm_clip_saved.wav to a name such as res/5L.wav.
+    # Resolve the symbol used by R.raw, then verify those bytes; finding an
+    # unrelated copy of the WAV elsewhere in the ZIP would not prove playback.
+    package=None;blocks=[];current=None
+    for line in resource_dump.splitlines():
+        match=re.fullmatch(r'Package name=([^\s]+) id=[0-9a-fA-F]+',line)
+        if match:
+            package=match[1];current=None;continue
+        match=re.match(r'^\s*resource\s+0x[0-9a-fA-F]{8}\s+(\S+)(?:\s.*)?$',line)
+        if match:
+            current=None
+            if package=='app.gsm.mobile' and match[1]=='raw/gsm_clip_saved':
+                current=[];blocks.append(current)
+            continue
+        if re.match(r'^\s*type\s+',line):current=None
+        if current is not None and re.match(r'^\s*\(',line):current.append(line.strip())
+    if len(blocks)!=1 or len(blocks[0])!=1:
+        raise ValueError('Missing or ambiguous Android raw/gsm_clip_saved resource binding')
+    match=re.fullmatch(r'\(\) \(file\) (res/\S+?)(?: type=[A-Z0-9_]+)?',blocks[0][0])
+    if not match:
+        raise ValueError('Save sound must be a default packaged file resource')
+    name=match[1];path=PurePosixPath(name)
+    if len(name)>256 or path.is_absolute() or '..' in path.parts or path.parts[0]!='res' or len(path.parts)<2:
+        raise ValueError('Unsafe save sound resource path')
+    if archive.namelist().count(name)!=1:
+        raise ValueError('Missing or ambiguous save sound ZIP entry')
+    info=archive.getinfo(name)
+    if info.is_dir() or not 0<info.file_size<=8*1024*1024 or hashlib.sha256(archive.read(name)).hexdigest()!=config['sound_sha256']:
         raise ValueError('Missing or changed original PC save sound in release APK')
+    return name
 
 def write_source_provenance(root,request,config,environment):
     entries=[];root=Path(root)

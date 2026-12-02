@@ -46,8 +46,9 @@ elif sys.argv[1]=='sign':
     manifest=subprocess.check_output([str(sdk/'aapt'),'dump','badging',output],text=True)
     for token in ["name='app.gsm.mobile'",f"versionName='{config['version_name']}'",f"versionCode='{config['version_code']}'"]:
         if token not in manifest:raise ValueError('Unexpected Android manifest')
+    resources=subprocess.check_output([str(sdk/'aapt2'),'dump','resources',output],text=True)
     with zipfile.ZipFile(output) as z:
-        validate_packaged_sound(z,config)
+        validate_packaged_sound(z,config,resources)
         if 'assets/index.android.bundle' not in z.namelist():raise ValueError('No offline JavaScript bundle')
         for abi in ['armeabi-v7a','arm64-v8a','x86_64']:
             if not any(n.startswith('lib/'+abi+'/') for n in z.namelist()):raise ValueError('Missing ABI')

@@ -9,6 +9,9 @@ def request():
             'version':'0.7.0-alpha','versionCode':7,'update_notes':'Audible saved clips and correct capture orientation.',
             'release_notes':'GSM Android 0.7.0 alpha: reviewed test release notes with device validation limits.'}
 
+def resources(path='res/raw/gsm_clip_saved.wav',package='app.gsm.mobile'):
+    return f'Binary APK\nPackage name={package} id=7f\n  type raw id=12 entryCount=3\n    resource 0x7f120000 raw/gsm_clip_saved\n      () (file) {path}\n      Flag disabled values:\n    resource 0x7f120001 raw/keep\n      () (file) res/rF.xml type=XML\n'
+
 class AndroidBuildPolicyTests(unittest.TestCase):
     def test_new_version_derives_exact_output_without_replacing_previous_channel(self):
         config=validate_request(request(),{'versionCode':6})
@@ -48,9 +51,38 @@ class AndroidBuildPolicyTests(unittest.TestCase):
                 if included:archive.writestr('res/raw/gsm_clip_saved.wav',content)
             stream.seek(0)
             with zipfile.ZipFile(stream) as archive:
-                if valid:validate_packaged_sound(archive,config)
+                if valid:validate_packaged_sound(archive,config,resources())
                 else:
-                    with self.assertRaises(ValueError):validate_packaged_sound(archive,config)
+                    with self.assertRaises(ValueError):validate_packaged_sound(archive,config,resources())
+    def test_optimized_resource_path_resolves_the_actual_raw_symbol(self):
+        sound=b'original';config=validate_request(request());config['sound_sha256']=hashlib.sha256(sound).hexdigest()
+        stream=io.BytesIO()
+        with zipfile.ZipFile(stream,'w') as archive:archive.writestr('res/5L.wav',sound)
+        stream.seek(0)
+        with zipfile.ZipFile(stream) as archive:
+            self.assertEqual(validate_packaged_sound(archive,config,resources('res/5L.wav')),'res/5L.wav')
+    def test_an_unreferenced_original_wave_cannot_hide_a_changed_bound_resource(self):
+        sound=b'original';config=validate_request(request());config['sound_sha256']=hashlib.sha256(sound).hexdigest()
+        stream=io.BytesIO()
+        with zipfile.ZipFile(stream,'w') as archive:
+            archive.writestr('res/raw/gsm_clip_saved.wav',sound);archive.writestr('res/5L.wav',b'changed')
+        stream.seek(0)
+        with zipfile.ZipFile(stream) as archive:
+            with self.assertRaises(ValueError):validate_packaged_sound(archive,config,resources('res/5L.wav'))
+    def test_missing_ambiguous_qualified_and_unsafe_resource_bindings_are_refused(self):
+        sound=b'original';config=validate_request(request());config['sound_sha256']=hashlib.sha256(sound).hexdigest()
+        stream=io.BytesIO()
+        with zipfile.ZipFile(stream,'w') as archive:archive.writestr('res/5L.wav',sound)
+        stream.seek(0)
+        malformed=[resources('res/5L.wav','unrelated.package'),resources('res/missing.wav'),
+                   resources('res/5L.wav')+resources('res/5L.wav'),
+                   resources('res/5L.wav').replace('() (file)','(land) (file)'),
+                   resources('res/5L.wav').replace('() (file) res/5L.wav','() @raw/other'),
+                   resources('res/../5L.wav')]
+        with zipfile.ZipFile(stream) as archive:
+            for resource_dump in malformed:
+                with self.subTest(resource_dump=resource_dump):
+                    with self.assertRaises(ValueError):validate_packaged_sound(archive,config,resource_dump)
     def test_production_provenance_ignores_tests_but_detects_code_changes(self):
         with tempfile.TemporaryDirectory() as directory:
             root=Path(directory);config,_,_=self.fixture(root)
