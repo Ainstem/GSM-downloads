@@ -14,7 +14,7 @@ for attempt in range(5):
 assert run('adb','shell','id','-u').stdout.strip()=='0'
 run('adb','install','-r','GSM-Android-0.7.0-alpha.apk')
 run('adb','install','-r','-t','GSM-Android-instrumentation.apk')
-result=run('adb','shell','am','instrument','-w','-e','class','app.gsm.mobile.CaptureOrientationDeviceTest','app.gsm.mobile.test/androidx.test.runner.AndroidJUnitRunner',check=False)
+result=run('adb','shell','am','instrument','-w','-r','-e','class','app.gsm.mobile.CaptureOrientationDeviceTest','app.gsm.mobile.test/androidx.test.runner.AndroidJUnitRunner',check=False)
 Path('android-native-rotation-instrumentation.txt').write_text(result.stdout)
 print(result.stdout,flush=True)
 # Preserve the precise encoded reproduction even if an assertion rejects it.
@@ -29,7 +29,7 @@ adb shell pm clear app.gsm.mobile
 python source/mobile/tests/android_smoke.py GSM-Android-0.7.0-alpha.apk
 adb install -r -t GSM-Android-instrumentation.apk
 adb shell appops set app.gsm.mobile REQUEST_INSTALL_PACKAGES allow
-adb shell am instrument -w app.gsm.mobile.test/androidx.test.runner.AndroidJUnitRunner | tee android-update-instrumentation.txt
+adb shell am instrument -w -r app.gsm.mobile.test/androidx.test.runner.AndroidJUnitRunner | tee android-update-instrumentation.txt
 
 python3 verify-instrumentation-result.py android-update-instrumentation.txt
 adb pull /data/user/0/app.gsm.mobile/cache/android-rotation-fixture.json android-rotation-fixture.json
