@@ -1,8 +1,8 @@
 # GSM — downloads e atualizações
 
-O GSM é um clipador desktop para Linux e Windows. Este repositório contém o canal público de distribuição. Os pacotes incluem os avisos de licença e fontes correspondentes.
+O GSM é um aplicativo de replay e clipes para Linux, Windows, Android e iPhone. Este repositório contém os canais públicos de distribuição. Os pacotes incluem os avisos de licença e fontes correspondentes.
 
-Versão atual: [GSM 0.16.3-alpha](https://github.com/Ainstem/GSM-downloads/releases/tag/v0.16.3-alpha).
+Versões disponíveis: [PC 0.16.3 alpha](https://github.com/Ainstem/GSM-downloads/releases/tag/v0.16.3-alpha), [Android 0.7.0 alpha](https://github.com/Ainstem/GSM-downloads/releases/tag/android-v0.7.0-alpha) e [iPhone 0.7.0 teste 2](https://github.com/Ainstem/GSM-downloads/releases/tag/ios-v0.7.0-test.2).
 
 ## Instalar
 
@@ -11,6 +11,14 @@ Baixe o instalador da sua plataforma na página [Releases](https://github.com/Ai
 Linux: execute `bash GSM-Linux-x86_64-0.16.3-alpha.run`. O pacote inclui o motor de captura e as ferramentas de vídeo; não exige instalação manual de GSR/FFmpeg. Drivers e autorização de compartilhamento de tela continuam sendo fornecidos pelo sistema. Depois abra pelo menu ou execute `GSM` em um novo terminal.
 
 Windows: execute `GSM-Setup-0.16.3-alpha.exe` e siga o instalador.
+
+## Celular
+
+**Android:** baixe [GSM-Android-0.7.0-alpha.apk](https://github.com/Ainstem/GSM-downloads/releases/download/android-v0.7.0-alpha/GSM-Android-0.7.0-alpha.apk) e instale por cima da versão anterior. O certificado de assinatura foi preservado. O app também consulta o canal próprio em **Sobre e atualizações**.
+
+**iPhone:** baixe [GSM-iPhone-0.7.0-test.ipa](https://github.com/Ainstem/GSM-downloads/releases/download/ios-v0.7.0-test.2/GSM-iPhone-0.7.0-test.ipa) e atualize pelo mesmo SideStore/AltStore e conta Apple, mantendo as duas extensões. O IPA exige reassinatura e não instala diretamente pelo Safari. A assinatura gratuita normalmente precisa ser renovada a cada sete dias. Consulte as instruções anexadas à Release.
+
+O replay móvel usa captura temporária e continua sujeito à autorização e ao indicador do sistema. Áudio de chamadas e conteúdo protegido podem não ser disponibilizados. No Android, clipes com orientações misturadas ficam preservados e concluem após parar o replay e voltar ao GSM, evitando outro encoder durante o jogo. O som confirma o arquivo finalizado.
 
 ## Atualizar
 
