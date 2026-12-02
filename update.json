@@ -1,15 +1,15 @@
 {
-  "version": "0.16.2-alpha",
-  "release_title": "GSM 0.16.2 alpha",
-  "release_notes": "# GSM 0.16.2 alpha\n\nA seção Conta usa o perfil da conta conectada, incluindo nome, foto e alterações salvas por conta. Remove o painel de atividade: a presença fica ativa para a conta Discord conectada e pode ser ocultada nas configurações do próprio Discord.\n\nNotificações WAV usam saída nativa leve (Windows/PulseAudio), mantendo amostragem, canais e volume. Qt Multimedia continua como alternativa quando a saída nativa não está disponível. Evita carregar o backend de vídeo apenas para tocar o som de salvamento. Teste isolado Linux com saída PulseAudio: RSS de 36.656 para 20.364 KiB; isso não representa a memória total do aplicativo.\n\nGalerias ocultas deixam de manter os cartões. A prévia de prints decodifica para o tamanho exibido e libera a imagem ao fechar, sem alterar o arquivo original. No Windows, os módulos de encoder NVIDIA/Intel só são sondados quando há uma GPU correspondente; computadores híbridos e falhas de enumeração preservam a compatibilidade. O mixer de áudio Linux utiliza um único worker por grafo, sem alterar amostras, timestamps ou encoder.\n\nResolução, FPS, bitrate e buffers de captura permanecem configurados pelo usuário. O painel mantém a soma RSS de todos os processos. A meta total de 100–150 MB com replay ativo ainda não foi demonstrada no hardware do usuário; a captura anterior sozinha consumia cerca de 190 MiB, dos quais aproximadamente 107 MiB eram Mesa/LLVM. Não há garantia de teto universal.\n\nFonte validada: Linux b42b33ed7aaa7178fdfbc4f5922ea2f3360dc625; Windows 56eeec83ced8251bea0eda1980648568aba4ab12\n",
+  "version": "0.16.3-alpha",
+  "release_title": "GSM 0.16.3 alpha",
+  "release_notes": "GSM 0.16.3 alpha — Linux e Windows\n\n- Capturas com áudio separado agora incluem uma faixa padrão com jogo + microfone e mantêm as faixas isoladas para edição. O editor preserva essa organização.\n- Clipes antigos com duas faixas recebem uma cópia compatível no compartilhamento, sem recodificar o vídeo nem alterar o original. O preparo usa cache e permite cancelamento; o arraste de arquivos continua disponível.\n- A medição distingue memória privada do processo principal, auxiliares e soma residente. Compare a RAM privada do processo principal com a coluna Memória do Gerenciador de Tarefas. A soma residente inclui páginas compartilhadas e todos os processos considerados, por isso difere.\n- Medição de recursos pausa fora da página Replay e ao minimizar. Captura Windows renderiza no tamanho de saída selecionado, evitando uma superfície nativa extra quando há redução de resolução, mantendo FPS e escala bicúbica.\n- O editor evita gerar a forma de onda da faixa combinada que não é exibida.\n- Login Discord identifica a mesma conta e biblioteca GSM no celular, preservando contas existentes; sem contatos ou mensagens Discord.\n\nAs reduções reais de RAM e GPU dependem da máquina, GPU e captura selecionada. Esta revisão não comprova um teto universal de 100–150 MB com replay ativo. Qualidade, FPS e resolução escolhidos são preservados.\n\n\nFonte validada: d51c6f7d5996663b2a86a51c01b3ea78013b5b67\n",
   "platforms": {
     "linux-x86_64": {
-      "url": "https://github.com/Ainstem/GSM-downloads/releases/download/v0.16.2-alpha/GSM-Linux-x86_64-0.16.2-alpha.run",
-      "sha256": "8f1679807f54a695de0b700dfa4cb98aa4858b87332c9ca051d0d81eaa6adaf2"
+      "url": "https://github.com/Ainstem/GSM-downloads/releases/download/v0.16.3-alpha/GSM-Linux-x86_64-0.16.3-alpha.run",
+      "sha256": "3008162a8c0f5b94ff05555c8df1815980f80f1032ecefcdd73a4dc24a2746cf"
     },
     "windows-x64": {
-      "url": "https://github.com/Ainstem/GSM-downloads/releases/download/v0.16.2-alpha/GSM-Setup-0.16.2-alpha.exe",
-      "sha256": "cc58739dfdf9b33bdaf4b85747cb53b2f08942d6f4fef67b1efd70a7ffd02d07"
+      "url": "https://github.com/Ainstem/GSM-downloads/releases/download/v0.16.3-alpha/GSM-Setup-0.16.3-alpha.exe",
+      "sha256": "b466d65bbed249afccdc8c67a269e6169542d53f8e701945dd3e760ad58db9d8"
     }
   }
 }
