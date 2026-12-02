@@ -85,13 +85,26 @@ jobs:
         emulator-boot-timeout: 300
         emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none -camera-front
           none
-        script: "python source/mobile/tests/android_smoke.py GSM-Android-0.7.0-alpha.apk\nadb install -r -t GSM-Android-instrumentation.apk\n\
-          adb shell appops set app.gsm.mobile REQUEST_INSTALL_PACKAGES allow\nadb shell am instrument -w app.gsm.mobile.test/androidx.test.runner.AndroidJUnitRunner\
-          \ | tee android-update-instrumentation.txt\npython source/mobile/tests/android_update_smoke.py\n\npython3\
-          \ verify-instrumentation-result.py android-update-instrumentation.txt\nadb pull /data/user/0/app.gsm.mobile/cache/android-rotation-fixture.json\
-          \ android-rotation-fixture.json\npython3 - <<'PYCODE'\nimport json,subprocess\nfrom pathlib import Path\n\
-          assert subprocess.check_output(['adb','shell','getprop','ro.kernel.qemu'],text=True).strip()=='1'\nproof=json.loads(Path('android-rotation-fixture.json').read_text())\n\
-          for role in ['mixed','uniform']:\n    name=proof[role+'_file']\n    assert name==Path(name).name and name.startswith('android-rotation-')\
+        script: "python3 - <<'NATIVE_PRECHECK'\nimport re,subprocess,time\nfrom pathlib import Path\n\ndef run(*args,check=True):\n\
+          \    return subprocess.run(args,text=True,stdout=subprocess.PIPE,stderr=subprocess.STDOUT,check=check)\n\
+          assert run('adb','shell','getprop','ro.kernel.qemu').stdout.strip()=='1','Owned emulator required'\nfor\
+          \ attempt in range(5):\n    run('adb','root',check=False);run('adb','wait-for-device')\n    if run('adb','shell','id','-u',check=False).stdout.strip()=='0':break\n\
+          \    time.sleep(1)\nassert run('adb','shell','id','-u').stdout.strip()=='0'\nrun('adb','install','-r','GSM-Android-0.7.0-alpha.apk')\n\
+          run('adb','install','-r','-t','GSM-Android-instrumentation.apk')\nresult=run('adb','shell','am','instrument','-w','-e','class','app.gsm.mobile.CaptureOrientationDeviceTest','app.gsm.mobile.test/androidx.test.runner.AndroidJUnitRunner',check=False)\n\
+          Path('android-native-rotation-instrumentation.txt').write_text(result.stdout)\nprint(result.stdout,flush=True)\n\
+          # Preserve the precise encoded reproduction even if an assertion rejects it.\nfiles=run('adb','shell','find','/data/user/0/app.gsm.mobile/cache','-maxdepth','1','-type','f',check=False).stdout.splitlines()\n\
+          for name in files:\n    if re.fullmatch(r'/data/user/0/app\\.gsm\\.mobile/cache/android-rotation-[A-Za-z0-9.-]+\\\
+          .(mp4|json)',name):\n        run('adb','pull',name,Path(name).name,check=False)\nPath('android-native-logcat.txt').write_text(run('adb','logcat','-d','-s','GSM_CAPTURE_EXPORT:I','GSM_CAPTURE_ORIENTATION:I','AndroidRuntime:E',check=False).stdout)\n\
+          NATIVE_PRECHECK\npython3 verify-instrumentation-result.py android-native-rotation-instrumentation.txt\n\
+          adb shell pm clear app.gsm.mobile\npython source/mobile/tests/android_smoke.py GSM-Android-0.7.0-alpha.apk\n\
+          adb install -r -t GSM-Android-instrumentation.apk\nadb shell appops set app.gsm.mobile REQUEST_INSTALL_PACKAGES\
+          \ allow\nadb shell am instrument -w app.gsm.mobile.test/androidx.test.runner.AndroidJUnitRunner | tee\
+          \ android-update-instrumentation.txt\n\npython3 verify-instrumentation-result.py android-update-instrumentation.txt\n\
+          adb pull /data/user/0/app.gsm.mobile/cache/android-rotation-fixture.json android-rotation-fixture.json\n\
+          python source/mobile/tests/android_update_smoke.py\npython3 - <<'PYCODE'\nimport json,subprocess\nfrom\
+          \ pathlib import Path\nassert subprocess.check_output(['adb','shell','getprop','ro.kernel.qemu'],text=True).strip()=='1'\n\
+          proof=json.loads(Path('android-rotation-fixture.json').read_text())\nfor role in ['mixed','uniform','preroll']:\n\
+          \    name=proof[role+'_file']\n    assert name==Path(name).name and name.startswith('android-rotation-')\
           \ and name.endswith('.mp4')\n    subprocess.run(['adb','pull','/data/user/0/app.gsm.mobile/cache/'+name,name],check=True)\n\
           PYCODE\npython3 source/mobile/tests/check_android_rotation.py\n"
     - name: Keep owned emulator diagnostics
@@ -131,6 +144,11 @@ jobs:
           android-rotation*.mp4
 
           android-rotation-fixture.json
+
+
+          android-native-*
+
+          android-failed-capture-*.mp4
 
           '
     - name: Publish validated Android APK
