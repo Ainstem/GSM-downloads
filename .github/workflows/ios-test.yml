@@ -1,4 +1,4 @@
-name: Validate final UI on exact signed simulator and publish original GSM iPhone IPA
+name: Build and validate fresh GSM iPhone test package on free macOS ARM
 'on':
   push:
     branches:
@@ -12,13 +12,12 @@ concurrency:
   group: gsm-iphone-test-release
   cancel-in-progress: true
 jobs:
-  iphone-ui-final:
-    runs-on: macos-15
-    timeout-minutes: 35
+  iphone:
+    runs-on: macos-26
+    timeout-minutes: 90
     env:
       CI: '1'
       EXPO_NO_TELEMETRY: '1'
-      GSM_IOS_BUILD_NUMBER: '1'
       MAESTRO_CLI_NO_ANALYTICS: '1'
       MAESTRO_DRIVER_STARTUP_TIMEOUT: '300000'
     steps:
@@ -26,233 +25,51 @@ jobs:
     - uses: actions/setup-python@v5
       with:
         python-version: '3.12'
-    - name: Restore only immutable validated iPhone artifacts
-      env:
-        GH_TOKEN: ${{ github.token }}
-      run: |-
-        python3 - <<'PYCODE'
-        import base64, hashlib, json, os, re, shutil, stat, subprocess, zipfile
-        from pathlib import Path
-
-        REPO = 'Ainstem/GSM-downloads'
-        RUN = 46416770103
-        REQUEST = '29fc6a1131087a4ed243ce3e248122412f43e7c0'
-        SOURCE = 'a21efa89b785fe7683e9f57ca831a88d809d92e7'
-        SOURCE_SHA = 'aec69e09fe30f234c5b4863f589086af1140a02da06b1ad61c3a2daf6e71828d'
-        ARTIFACT = 15378370727
-        ARCHIVE_SHA = '5cb80606324ff3c79b580e300fe13a36eb590b101e4482305c625de32b79e572'
-        assert os.environ['GITHUB_REPOSITORY'] == REPO
-
-        def api(path):
-            return json.loads(subprocess.check_output(['gh', 'api', 'repos/' + REPO + path]))
-
-        def digest(path):
-            result = hashlib.sha256()
-            with Path(path).open('rb') as stream:
-                for block in iter(lambda: stream.read(1024 * 1024), b''):
-                    result.update(block)
-            return result.hexdigest()
-
-        current = json.loads(Path('ios-build-request.json').read_text())
-        UI_SOURCE = current['source_commit']
-        UI_SOURCE_SHA = current['source_sha256']
-        assert re.fullmatch('[0-9a-f]{40}', UI_SOURCE) and re.fullmatch('[0-9a-f]{64}', UI_SOURCE_SHA)
-        assert UI_SOURCE == '0c54c3c9c8a6e12236bb47cca12caf909335f0c5'
-        assert UI_SOURCE_SHA == '667d4baa083b16d4011b55b2b95e511cdf879c4249eef1df8ca954b4765ce8c1'
-        for key, value in {'reuse_run_id':RUN, 'reuse_artifact_id':ARTIFACT, 'reuse_artifact_sha256':ARCHIVE_SHA,
-                           'reuse_request_commit':REQUEST, 'reuse_production_source_commit':SOURCE}.items():
-            assert current[key] == value, key
-        run = api('/actions/runs/' + str(RUN))
-        assert run['id'] == RUN and run['head_sha'] == REQUEST
-        assert run['path'] == '.github/workflows/ios-test.yml' and run['run_attempt'] == 1
-        assert run['event'] == 'push' and run['head_branch'] == 'main'
-        assert run['status'] == 'completed' and run['conclusion'] == 'failure'
-        producer = api('/contents/ios-build-request.json?ref=' + REQUEST)
-        producer = json.loads(base64.b64decode(producer['content']))
-        assert producer['source_commit'] == SOURCE and producer['source_sha256'] == SOURCE_SHA
-        for key, value in {'version':'0.6.0', 'ios_build':'1', 'minimum_ios':'18.0', 'device':'iPhone14',
-                           'signing':'adhoc-for-AltStore-no-Apple-credentials'}.items():
-            assert producer[key] == value and current[key] == value, key
-        jobs = api('/actions/runs/' + str(RUN) + '/jobs?per_page=100')['jobs']
-        jobs = [job for job in jobs if job['name'] == 'iphone']
-        assert len(jobs) == 1 and jobs[0]['status'] == 'completed'
-        steps = {step['name']:step for step in jobs[0]['steps']}
-        required = [
-            'Receive encrypted source only', 'Validate app code',
-            'Validate iPhone packaging and real ad-hoc signing',
-            'Typecheck ReplayKit and Control Center with Apple SDK',
-            'Test actual shared-store delivery and recovery', 'Test requested capture profiles',
-            'Test encoded AAC contains both app and microphone',
-            'Test actual MP4 passthrough exports and five-minute recovery',
-            'Test asynchronous encoder backpressure and bounded audio grace',
-            'Require every independent preflight check', 'Generate native iPhone project',
-            'Build offline physical iPhone application',
-            'Preserve exact physical iPhone binary for packaging retries',
-            'Package ad-hoc signed IPA for free AltStore resigning',
-            'Build owned iPhone simulator application', 'Preserve exact simulator binary for test retries',
-        ]
-        for name in required:
-            assert steps[name]['status'] == 'completed' and steps[name]['conclusion'] == 'success', name
-        assert steps['Validate navigation on owned iPhone 14 simulator']['conclusion'] == 'failure'
-        assert steps['Publish validated iPhone test package']['conclusion'] == 'skipped'
-        assert [step['name'] for step in jobs[0]['steps'] if step['conclusion'] == 'failure'] == [
-            'Validate navigation on owned iPhone 14 simulator']
-        artifact = api('/actions/artifacts/' + str(ARTIFACT))
-        assert artifact['id'] == ARTIFACT and artifact['name'] == 'gsm-iphone-test-' + str(RUN)
-        assert artifact['expired'] is False and artifact['size_in_bytes'] == 29870128
-        assert artifact['digest'] == 'sha256:' + ARCHIVE_SHA
-        assert artifact['workflow_run']['id'] == RUN and artifact['workflow_run']['head_sha'] == REQUEST
-        assert artifact['workflow_run']['repository_id'] == run['repository']['id']
-        archive_path = Path(os.environ['RUNNER_TEMP']) / 'gsm-preserved-iphone.zip'
-        with archive_path.open('wb') as target:
-            subprocess.run(['gh', 'api', 'repos/' + REPO + '/actions/artifacts/' + str(ARTIFACT) + '/zip'],
-                           stdout=target, check=True)
-        assert archive_path.stat().st_size == 29870128 and digest(archive_path) == ARCHIVE_SHA
-        names = ['GSM-iPhone-0.6.0-test.ipa', 'GSM-iPhone-0.6.0-test.metadata.json',
-                 'SHA256SUMS-iPhone.txt']
-        with zipfile.ZipFile(archive_path) as archive:
-            for name in names:
-                members = [entry for entry in archive.infolist() if entry.filename == name]
-                assert len(members) == 1, name
-                member = members[0]
-                assert not member.is_dir() and not stat.S_ISLNK(member.external_attr >> 16)
-                assert 0 < member.file_size < 150 * 1024 * 1024
-                with archive.open(member) as source, Path(name).open('wb') as target:
-                    shutil.copyfileobj(source, target)
-        checksums = {}
-        for line in Path('SHA256SUMS-iPhone.txt').read_text().splitlines():
-            value, separator, name = line.partition('  ')
-            assert separator and re.fullmatch('[0-9a-f]{64}', value)
-            assert name in names[:2] and name not in checksums
-            assert digest(name) == value, name
-            checksums[name] = value
-        assert set(checksums) == set(names[:2])
-        metadata = json.loads(Path(names[1]).read_text())
-        assert metadata['artifact'] == names[0] and metadata['version'] == '0.6.0'
-        assert metadata['sha256'] == checksums[names[0]] == '655298b7750a91f4509dc9ddfcbd08898fed9c2ab891c3036848951cbf34dc1e'
-        assert metadata['requires_resigning'] is True and metadata['directly_installable'] is False
-        assert metadata['app_store_build'] is False and metadata['apple_team_id'] is None
-        assert metadata['original_application_groups'] == ['group.app.gsm.mobile']
-        assert [bundle['identifier'] for bundle in metadata['bundles']] == [
-            'app.gsm.mobile', 'app.gsm.mobile.broadcast', 'app.gsm.mobile.controls']
-        provenance = {'producer_run_id':RUN, 'producer_request_commit':REQUEST,
-                      'production_source_commit':SOURCE, 'production_source_sha256':SOURCE_SHA,
-                      'ui_source_commit':UI_SOURCE, 'ui_source_sha256':UI_SOURCE_SHA,
-                      'producer_artifact_id':ARTIFACT, 'producer_artifact_sha256':ARCHIVE_SHA,
-                      'retained_sha256s':{name:digest(name) for name in names},
-                      'successful_producer_steps':required, 'retry_run_id':os.environ['GITHUB_RUN_ID']}
-        Path('iphone-ui-retry-provenance.json').write_text(json.dumps(provenance, indent=2) + '\n')
-        print('Verified immutable producer run/source, successful native checks/builds, and preserved IPA SHA-256:',
-              checksums[names[0]])
-        PYCODE
-    - name: Restore exact Xcode-signed simulator with successful sections and boot checks
-      env:
-        GH_TOKEN: ${{ github.token }}
-      run: |-
-        python3 - <<'PYCODE'
-        import base64, hashlib, json, os, shutil, stat, subprocess, zipfile
-        from pathlib import Path
-        REPO = 'Ainstem/GSM-downloads'
-        RUN = 46434898963
-        HEAD = 'cbf4557d39aa1a4aa149ebf3cf5146cdfdea8495'
-        ARTIFACT = 15386644581
-        ARCHIVE_SHA = 'aec8c1842cd1bdd95b15d2934411981505887608021553ce4cb28ed89f61a04c'
-        SIM_SHA = 'bb2ee7cec9ac4d8fe9e368759ad0e723bb8ceafcf3a2257cdc966e379b045a8d'
-        SOURCE = '43ee22d05391737bf6a4c1b8c682bae427117672'
-        SOURCE_SHA = 'd008a966d4e247dad72107a10d98b58341609130ba193acf133d3a1d7d0d9113'
-        TREE_SHA = '958fb2d81cbc23723bb136891c8c04c37d30dddc776fca61d37b16e4ebb2ee81'
-        assert os.environ['GITHUB_REPOSITORY'] == REPO
-
-        def api(path):
-            return json.loads(subprocess.check_output(['gh','api','repos/' + REPO + path]))
-
-        def digest(path):
-            value = hashlib.sha256()
-            with Path(path).open('rb') as stream:
-                for block in iter(lambda: stream.read(1024 * 1024), b''):
-                    value.update(block)
-            return value.hexdigest()
-
-        run = api('/actions/runs/' + str(RUN))
-        assert run['id'] == RUN and run['head_sha'] == HEAD and run['run_attempt'] == 1
-        assert run['path'] == '.github/workflows/ios-test.yml' and run['event'] == 'push' and run['head_branch'] == 'main'
-        assert run['status'] == 'completed' and run['conclusion'] == 'failure'
-        request = api('/contents/ios-build-request.json?ref=' + HEAD)
-        request = json.loads(base64.b64decode(request['content']))
-        assert request['source_commit'] == SOURCE and request['source_sha256'] == SOURCE_SHA
-        assert request['reuse_run_id'] == 46416770103 and request['reuse_artifact_id'] == 15378370727
-        assert request['reuse_production_source_commit'] == 'a21efa89b785fe7683e9f57ca831a88d809d92e7'
-        jobs = api('/actions/runs/' + str(RUN) + '/jobs?per_page=100')['jobs']
-        jobs = [job for job in jobs if job['name'] == 'iphone-ui-rebuild']
-        assert len(jobs) == 1 and jobs[0]['status'] == 'completed'
-        required = [
-            'Restore only immutable validated iPhone artifacts', 'Receive encrypted source only',
-            'Require identical production code and original device IPA', 'Generate only simulator native project',
-            'Build simulator using Xcode simulated entitlements and ad-hoc identity',
-            'Always preserve successfully built simulator before further validation',
-            'Keep exact rebuilt simulator for future UI retries',
-            'Require Xcode simulator sections and neutral macOS signatures',
-            'Boot Xcode-signed simulator and retain actual launch errors',
-        ]
-        steps = {step['name']:step for step in jobs[0]['steps']}
-        for name in required:
-            assert steps[name]['status'] == 'completed' and steps[name]['conclusion'] == 'success', name
-        failure = 'Validate complete navigation and restart on Xcode-built iPhone 14 application'
-        assert [step['name'] for step in jobs[0]['steps'] if step['conclusion'] == 'failure'] == [failure]
-        assert steps['Publish validated iPhone test package']['conclusion'] == 'skipped'
-        artifact = api('/actions/artifacts/' + str(ARTIFACT))
-        assert artifact['id'] == ARTIFACT and artifact['name'] == 'gsm-iphone-simulator-xcode-' + str(RUN)
-        assert artifact['expired'] is False and artifact['size_in_bytes'] == 9538906
-        assert artifact['digest'] == 'sha256:' + ARCHIVE_SHA
-        assert artifact['workflow_run']['id'] == RUN and artifact['workflow_run']['head_sha'] == HEAD
-        assert artifact['workflow_run']['repository_id'] == run['repository']['id']
-        archive_path = Path(os.environ['RUNNER_TEMP']) / 'gsm-xcode-signed-simulator.zip'
-        with archive_path.open('wb') as target:
-            subprocess.run(['gh','api','repos/' + REPO + '/actions/artifacts/' + str(ARTIFACT) + '/zip'],stdout=target,check=True)
-        assert archive_path.stat().st_size == 9538906 and digest(archive_path) == ARCHIVE_SHA
-        names = ['GSM-simulator-xcode-signed-app.zip', 'GSM-simulator-xcode-signed-app.provenance.json', 'SHA256SUMS-simulator.txt']
-        with zipfile.ZipFile(archive_path) as archive:
-            for name in names:
-                members = [entry for entry in archive.infolist() if entry.filename == name]
-                assert len(members) == 1 and not members[0].is_dir()
-                assert not stat.S_ISLNK(members[0].external_attr >> 16) and 0 < members[0].file_size < 100 * 1024 * 1024
-                with archive.open(members[0]) as source, Path(name).open('wb') as target:
-                    shutil.copyfileobj(source,target)
-        assert Path(names[0]).stat().st_size == 9672245 and digest(names[0]) == SIM_SHA
-        assert Path(names[2]).read_text() == SIM_SHA + '  ' + names[0] + '\n'
-        provenance = json.loads(Path(names[1]).read_text())
-        for key,value in {'artifact':names[0], 'sha256':SIM_SHA, 'size_in_bytes':9672245,
-                          'source_commit':SOURCE, 'source_sha256':SOURCE_SHA,
-                          'production_source_commit':'a21efa89b785fe7683e9f57ca831a88d809d92e7',
-                          'production_tree_sha256':TREE_SHA, 'production_files':104, 'architecture':'arm64',
-                          'build_run_id':RUN, 'build_request_commit':HEAD, 'xcode_build_succeeded':True,
-                          'retained_device_ipa_sha256':'655298b7750a91f4509dc9ddfcbd08898fed9c2ab891c3036848951cbf34dc1e'}.items():
-            assert provenance[key] == value, key
-        current_path = Path('iphone-ui-retry-provenance.json')
-        current = json.loads(current_path.read_text())
-        assert current['retained_sha256s']['GSM-iPhone-0.6.0-test.ipa'] == provenance['retained_device_ipa_sha256']
-        current['signed_simulator_producer_run'] = RUN
-        current['signed_simulator_producer_request'] = HEAD
-        current['signed_simulator_artifact_id'] = ARTIFACT
-        current['signed_simulator_artifact_sha256'] = ARCHIVE_SHA
-        current['signed_simulator_source_commit'] = SOURCE
-        current['signed_simulator_source_sha256'] = SOURCE_SHA
-        current['signed_simulator_production_tree_sha256'] = TREE_SHA
-        current['successful_simulator_producer_steps'] = required
-        current['retained_sha256s'].update({name:digest(name) for name in names})
-        current_path.write_text(json.dumps(current,indent=2) + '\n')
-        print('PASS: immutable Xcode-signed simulator archive, source/production binding, and successful signing/boot checks:',SIM_SHA)
-        PYCODE
-        shasum -a 256 -c SHA256SUMS-simulator.txt
-        ditto -x -k GSM-simulator-xcode-signed-app.zip preserved-simulator
+    - name: Read versioned iPhone build request
+      run: "python3 - <<'PYCODE'\nimport json,re\nfrom pathlib import Path\nimport os\nrequest=json.loads(Path('ios-build-request.json').read_text())\n\
+        assert re.fullmatch('[0-9a-f]{40}',request['source_commit'])\nassert re.fullmatch('[0-9a-f]{64}',request['source_sha256'])\n\
+        version=request['version'];build=request['ios_build'];minimum=request['minimum_ios']\nassert re.fullmatch(r'\\\
+        d+\\.\\d+\\.\\d+',version) and re.fullmatch(r'[1-9]\\d*',build)\nassert re.fullmatch(r'\\d+\\.\\d+(?:\\\
+        .\\d+)?',minimum)\nassert tuple(map(int,minimum.split('.'))) >= (18,0)\nassert request['signing']=='adhoc-for-AltStore-no-Apple-credentials'\
+        \ and request['device']=='iPhone14'\nvalues={'GSM_IOS_VERSION':version,'GSM_IOS_BUILD_NUMBER':build,'GSM_IOS_MINIMUM_VERSION':minimum,\n\
+        \        'GSM_IOS_IPA_NAME':f'GSM-iPhone-{version}-test.ipa',\n        'GSM_IOS_METADATA_NAME':f'GSM-iPhone-{version}-test.metadata.json',\n\
+        \        'GSM_IOS_RELEASE_TAG':f'ios-v{version}-test.{build}'}\nwith Path(os.environ['GITHUB_ENV']).open('a')\
+        \ as target:\n    for name,value in values.items():\n        target.write(name+'='+value+'\\n')\nprint('Validated\
+        \ iPhone build request:',version,build)\nPYCODE"
     - name: Receive encrypted source only
       env:
         GH_TOKEN: ${{ github.token }}
-      run: |
-        python3 -m venv /tmp/gsm-ios-transfer
+      run: 'python3 -m venv /tmp/gsm-ios-transfer
+
         /tmp/gsm-ios-transfer/bin/pip -q install cryptography==46.0.3
+
         /tmp/gsm-ios-transfer/bin/python receive-ios-transfer.py
+
         python3 fetch-ios-source.py fetch
+
+        '
+    - name: Bind source version and record production provenance
+      run: "python3 - <<'PYCODE'\nimport hashlib,importlib.util,json,os,platform\nfrom pathlib import Path\nassert\
+        \ platform.system()=='Darwin' and platform.machine()=='arm64','Use the free macos-26 ARM runner'\nroot=Path('source/mobile');request=json.loads(Path('ios-build-request.json').read_text())\n\
+        assert json.loads((root/'app.json').read_text())['expo']['version']==request['version']\nspec=importlib.util.spec_from_file_location('ios_ipa',root/'scripts/ios_ipa.py')\n\
+        module=importlib.util.module_from_spec(spec);spec.loader.exec_module(module)\nassert module.VERSION==request['version']\n\
+        assert module.IPA_NAME==os.environ['GSM_IOS_IPA_NAME'] and module.METADATA_NAME==os.environ['GSM_IOS_METADATA_NAME']\n\
+        entries=[]\nfor path in sorted(root.rglob('*')):\n    relative=path.relative_to(root)\n    if relative.parts[0]=='tests'\
+        \ or '__pycache__' in relative.parts:\n        continue\n    assert not path.is_symlink(),str(path)\n  \
+        \  if not path.is_file():\n        continue\n    content=path.read_bytes()\n    blob=hashlib.sha1(b'blob\
+        \ '+str(len(content)).encode()+b'\\0'+content).hexdigest()\n    entries.append({'mode':'100755' if path.stat().st_mode\
+        \ & 0o111 else '100644',\n                    'path':'mobile/'+relative.as_posix(),'sha':blob})\nentries.sort(key=lambda\
+        \ entry:entry['path'])\nproduction_sha=hashlib.sha256(json.dumps(entries,sort_keys=True,separators=(',',':')).encode()).hexdigest()\n\
+        provenance={'source_commit':request['source_commit'],'source_sha256':request['source_sha256'],\n       \
+        \     'production_source_commit':request['source_commit'],'production_tree_sha256':production_sha,\n   \
+        \         'production_files':len(entries),'version':request['version'],'ios_build':request['ios_build'],\n\
+        \            'build_run_id':int(os.environ['GITHUB_RUN_ID']),'build_request_commit':os.environ['GITHUB_SHA']}\n\
+        Path('iphone-build-provenance.json').write_text(json.dumps(provenance,indent=2)+'\\n')\nPath('iphone-production-tree-sha256.txt').write_text(production_sha+'\\\
+        n')\nprint('Verified source version and recorded original production source tree:',len(entries),production_sha)\n\
+        PYCODE"
+    - uses: actions/setup-node@v4
+      with:
+        node-version: '22'
     - uses: actions/setup-java@v4
       with:
         distribution: temurin
@@ -260,263 +77,339 @@ jobs:
     - uses: maxim-lobanov/setup-xcode@v1
       with:
         xcode-version: latest-stable
-    - name: Require identical production code and original device IPA
-      run: |-
-        python3 - <<'PYCODE'
-        import hashlib, json, platform
-        from pathlib import Path
-        assert platform.system() == 'Darwin' and platform.machine() == 'arm64', 'Use the free macos-26 ARM runner'
-        root = Path('source/mobile')
-        entries = []
-        for path in sorted(root.rglob('*')):
-            relative = path.relative_to(root)
-            if relative.parts[0] == 'tests':
-                continue
-            assert not path.is_symlink(), str(path)
-            if not path.is_file():
-                continue
-            content = path.read_bytes()
-            blob = hashlib.sha1(b'blob ' + str(len(content)).encode() + b'\0' + content).hexdigest()
-            entries.append({'mode':'100755' if path.stat().st_mode & 0o111 else '100644',
-                            'path':'mobile/' + relative.as_posix(), 'sha':blob})
-        entries.sort(key=lambda item:item['path'])
-        encoded = json.dumps(entries, sort_keys=True, separators=(',', ':')).encode()
-        actual = hashlib.sha256(encoded).hexdigest()
-        assert len(entries) == 104 and actual == '958fb2d81cbc23723bb136891c8c04c37d30dddc776fca61d37b16e4ebb2ee81', (len(entries), actual)
-        Path('iphone-production-tree-sha256.txt').write_text(actual + '\n')
-        provenance_path = Path('iphone-ui-retry-provenance.json')
-        provenance = json.loads(provenance_path.read_text())
-        provenance['ui_source_production_files'] = len(entries)
-        provenance['ui_source_production_tree_sha256'] = actual
-        provenance_path.write_text(json.dumps(provenance, indent=2) + '\n')
-        print('PASS: all 104 production mobile files exactly match the retained IPA source by Git blob SHA and executable mode')
-        PYCODE
-        python3 source/mobile/scripts/ios_ipa.py check GSM-iPhone-0.6.0-test.ipa --ios-version 18.0
-        shasum -a 256 -c SHA256SUMS-iPhone.txt
-    - name: Reverify preserved simulator sections and neutral signatures without changing code
-      run: |-
-        python3 - <<'PYCODE'
-        import hashlib, json, os, plistlib, struct, subprocess
-        from pathlib import Path
+    - name: Validate app code
+      working-directory: source/mobile
+      run: 'npm ci
 
-        app = Path('preserved-simulator/GSM.app')
-        expected = {'app.gsm.mobile', 'app.gsm.mobile.broadcast', 'app.gsm.mobile.controls'}
-        bundles = sorted(app.glob('PlugIns/*.appex')) + [app]
-        assert len(bundles) == 3
-        reports = []
+        npm run typecheck
 
-        def sections(binary):
-            size = binary.stat().st_size
-            with binary.open('rb') as stream:
-                header = stream.read(32)
-                assert len(header) == 32 and header[:4] == b'\xcf\xfa\xed\xfe', str(binary)
-                _, cpu, _, kind, count, length, _, _ = struct.unpack('<8I', header)
-                assert cpu == 0x0100000C and kind == 2 and 0 < count < 65536
-                assert length <= size - 32
-                commands = stream.read(length)
-                position = 0
-                result = {}
-                platforms = []
-                for _ in range(count):
-                    command, command_size = struct.unpack_from('<II', commands, position)
-                    assert command_size >= 8 and position + command_size <= len(commands)
-                    if command == 0x32:
-                        platforms.append(struct.unpack_from('<I', commands, position + 8)[0])
-                    if command == 0x19:
-                        assert command_size >= 72
-                        number = struct.unpack_from('<I', commands, position + 64)[0]
-                        assert 72 + number * 80 <= command_size
-                        for index in range(number):
-                            offset = position + 72 + index * 80
-                            name = commands[offset:offset + 16].rstrip(b'\0')
-                            segment = commands[offset + 16:offset + 32].rstrip(b'\0')
-                            if segment == b'__TEXT' and name in (b'__entitlements', b'__ents_der'):
-                                section_size = struct.unpack_from('<Q', commands, offset + 40)[0]
-                                file_offset = struct.unpack_from('<I', commands, offset + 48)[0]
-                                assert 0 < section_size < 1024 * 1024 and file_offset + section_size <= size
-                                stream.seek(file_offset)
-                                result[name.decode()] = stream.read(section_size)
-                    position += command_size
-                assert position == len(commands) and platforms == [7], 'Expected arm64 iOS Simulator image'
-                assert set(result) == {'__entitlements', '__ents_der'}, 'Missing Xcode simulator entitlement sections: ' + str(binary)
-                return result
+        npm test
 
-        for bundle in bundles:
-            info = plistlib.loads((bundle / 'Info.plist').read_bytes())
-            identifier = info['CFBundleIdentifier']
-            assert identifier in expected
-            payloads = sections(bundle / info['CFBundleExecutable'])
-            simulated = plistlib.loads(payloads['__entitlements'].rstrip(b'\0'))
-            simulated_identity = simulated['application-identifier']
-            assert simulated_identity in {identifier, 'FAKETEAMID.' + identifier}, (identifier, simulated)
-            assert simulated['com.apple.security.application-groups'] == ['group.app.gsm.mobile']
-            if 'keychain-access-groups' in simulated:
-                assert simulated_identity in simulated['keychain-access-groups'], simulated
-            assert payloads['__ents_der'], 'Missing embedded simulator DER'
-            displayed = subprocess.run(['codesign', '--display', '--entitlements', ':-', str(bundle)],
-                                       text=True, capture_output=True, check=True)
-            signature = {}
-            for output in (displayed.stdout, displayed.stderr):
-                start = output.find('<?xml')
-                if start < 0:
-                    start = output.find('<plist')
-                end = output.find('</plist>', start)
-                if start >= 0 and end >= 0:
-                    signature = plistlib.loads(output[start:end + len('</plist>')].encode())
-                    break
-            assert set(signature) <= {'get-task-allow', 'com.apple.security.get-task-allow'}, (identifier, signature)
-            identity = subprocess.run(['codesign', '--display', '--verbose=4', str(bundle)],
-                                      text=True, capture_output=True, check=True)
-            assert 'Signature=adhoc' in identity.stdout + identity.stderr
-            assert 'TeamIdentifier=not set' in identity.stdout + identity.stderr
-            reports.append({'identifier':identifier, 'simulated_entitlements':simulated,
-                            'macos_signature_entitlements':signature,
-                            'embedded_der_sha256':hashlib.sha256(payloads['__ents_der']).hexdigest(),
-                            'generated_xml_der_verified_in_producer_run':46434898963})
-        assert {report['identifier'] for report in reports} == expected
-        subprocess.run(['codesign', '--verify', '--deep', '--strict', str(app)], check=True)
-        Path('iphone-simulator-entitlements.json').write_text(json.dumps(reports, indent=2) + '\n')
-        print('PASS: preserved simulator App ID/App Group/DER sections and neutral signatures; binaries unchanged')
-        PYCODE
-    - name: Boot exact preserved Xcode-signed simulator and retain launch errors
-      run: |-
-        python3 - <<'PYCODE'
-        import runpy, subprocess, sys
-        from pathlib import Path
-        from unittest.mock import patch
-        original = subprocess.check_output
-        log = Path('iphone-simulator-launch.log')
+        '
+      id: appchecks
+      continue-on-error: true
+    - name: Validate iPhone packaging and real ad-hoc signing
+      id: packagechecks
+      continue-on-error: true
+      working-directory: source/mobile
+      run: python3 -m unittest discover -s tests -p 'test_ios_ipa.py' -v
+    - name: Typecheck ReplayKit and Control Center with Apple SDK
+      working-directory: source/mobile
+      run: 'node scripts/sync-ios-shared.cjs
 
-        def checked(*arguments, **keywords):
-            try:
-                output = original(*arguments, **keywords)
-            except subprocess.CalledProcessError as error:
-                output = error.output or error.stderr or ''
-                if isinstance(output, bytes):
-                    output = output.decode(errors='replace')
-                with log.open('a') as target:
-                    target.write(repr(arguments[0]) + '\n' + output + '\n')
-                print(output, flush=True)
-                raise
-            text = output.decode(errors='replace') if isinstance(output, bytes) else output
-            with log.open('a') as target:
-                target.write(repr(arguments[0]) + '\n' + text + '\n')
-            return output
+        SDK="$(xcrun --sdk iphoneos --show-sdk-path)"
 
-        sys.argv = ['source/mobile/tests/ios_simulator.py', 'boot',
-                    'preserved-simulator/GSM.app']
-        with patch('subprocess.check_output', side_effect=checked):
-            runpy.run_path(sys.argv[0], run_name='__main__')
-        PYCODE
-    - name: Validate complete corrected flow including restart and About on preserved application
-      run: |-
-        curl -fL --retry 3 https://github.com/mobile-dev-inc/Maestro/releases/download/cli-2.13.0/maestro.zip -o "$RUNNER_TEMP/maestro.zip"
-        unzip -q "$RUNNER_TEMP/maestro.zip" -d "$RUNNER_TEMP/gsm-maestro"
-        MAESTRO="$RUNNER_TEMP/gsm-maestro/maestro/bin/maestro"
-        "$MAESTRO" test --help > maestro-test-help.txt
-        python3 -c "from pathlib import Path; text=Path('maestro-test-help.txt').read_text(); assert '--debug-output' in text and '--test-output-dir' in text"
-        "$MAESTRO" --device "$(cat iphone-simulator-udid.txt)" test source/mobile/tests/ios_smoke.yaml \
-          -e SCREENSHOT_DIR="." --debug-output "$GITHUB_WORKSPACE/maestro-debug" \
-          --test-output-dir "$GITHUB_WORKSPACE/maestro-output" --format JUNIT --output "$GITHUB_WORKSPACE/iphone-ui-results.xml"
-        xcrun simctl io "$(cat iphone-simulator-udid.txt)" screenshot iphone-final.png
-        python3 source/mobile/tests/ios_simulator.py inspect
+        FAIL=0
+
+        xcrun swiftc -swift-version 5 -typecheck -parse-as-library -application-extension -target arm64-apple-ios18.0
+        -sdk "$SDK" targets/gsm-broadcast/*.swift || FAIL=1
+
+        xcrun swiftc -swift-version 5 -typecheck -parse-as-library -application-extension -target arm64-apple-ios18.0
+        -sdk "$SDK" targets/gsm-controls/*.swift targets/gsm-controls/_shared/*.swift || FAIL=1
+
+        xcrun swiftc -swift-version 5 -typecheck -parse-as-library -target arm64-apple-ios15.1 -sdk "$SDK" targets/gsm-controls/_shared/*.swift
+        || FAIL=1
+
+        exit "$FAIL"
+
+        '
+      id: sdkchecks
+      continue-on-error: true
+    - name: Test actual shared-store delivery and recovery
+      id: storechecks
+      continue-on-error: true
+      working-directory: source/mobile
+      run: 'swiftc -D GSM_REPLAY_STORE_TESTS modules/gsm-capture/ios/ReplayStore.swift tests/replay_store_tests.swift
+        -o /tmp/gsm-replay-store-tests
+
+        /tmp/gsm-replay-store-tests'
+    - name: Test requested capture profiles
+      id: profilechecks
+      continue-on-error: true
+      working-directory: source/mobile
+      run: 'swiftc targets/gsm-broadcast/CaptureEncodingProfile.swift tests/native/capture-profile.test.swift -o
+        /tmp/gsm-profile-test
+
+        /tmp/gsm-profile-test'
+    - name: Test encoded AAC contains both app and microphone
+      id: audiochecks
+      continue-on-error: true
+      working-directory: source/mobile
+      run: 'swiftc targets/gsm-broadcast/CaptureAudioMixer.swift tests/native/capture-audio-mixer.test.swift -o
+        /tmp/gsm-audio-test
+
+        /tmp/gsm-audio-test'
+    - name: Test actual MP4 passthrough exports and five-minute recovery
+      id: exportchecks
+      continue-on-error: true
+      working-directory: source/mobile
+      run: 'xcrun swiftc -swift-version 5 -D GSM_REPLAY_STORE_TESTS -target "$(uname -m)-apple-macosx13.0" modules/gsm-capture/ios/ReplayStore.swift
+        modules/gsm-capture/ios/ReplayExporter.swift modules/gsm-capture/ios/CaptureEncodingProfile.swift tests/native/replay-export.test.swift
+        -o /tmp/gsm-replay-export-tests
+
+        /tmp/gsm-replay-export-tests
+
+        '
+    - name: Test asynchronous encoder backpressure and bounded audio grace
+      id: finalizechecks
+      continue-on-error: true
+      working-directory: source/mobile
+      run: 'swiftc targets/gsm-broadcast/CaptureFinalizeRetry.swift tests/native/capture-finalize.test.swift -o
+        /tmp/gsm-finalize-tests
+
+        /tmp/gsm-finalize-tests
+
+        '
+    - name: Require every independent preflight check
+      env:
+        PREFLIGHT_OK: ${{ steps.appchecks.outcome == 'success' && steps.packagechecks.outcome == 'success' && steps.sdkchecks.outcome
+          == 'success' && steps.storechecks.outcome == 'success' && steps.profilechecks.outcome == 'success' &&
+          steps.audiochecks.outcome == 'success' && steps.exportchecks.outcome == 'success' && steps.finalizechecks.outcome
+          == 'success' }}
+      run: test "$PREFLIGHT_OK" = true
+    - name: Generate native iPhone project
+      working-directory: source/mobile
+      run: 'npx expo prebuild --platform ios --clean --no-install
+
+        cd ios
+
+        pod install
+
+        '
+    - name: Build offline physical iPhone application
+      working-directory: source/mobile
+      run: "if ! xcodebuild -workspace ios/GSM.xcworkspace -scheme GSM -configuration Release -sdk iphoneos -destination\
+        \ 'generic/platform=iOS' -derivedDataPath ios-build CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO DEVELOPMENT_TEAM=\
+        \ COMPILER_INDEX_STORE_ENABLE=NO build > \"$GITHUB_WORKSPACE/iphone-device-build.log\" 2>&1; then\n  tail\
+        \ -150 \"$GITHUB_WORKSPACE/iphone-device-build.log\"\n  exit 1\nfi\n"
+    - name: Preserve exact physical iPhone binary for packaging retries
+      working-directory: source/mobile
+      run: ditto -c -k --sequesterRsrc --keepParent ios-build/Build/Products/Release-iphoneos/GSM.app "$GITHUB_WORKSPACE/GSM-device-app.zip"
+    - name: Package ad-hoc signed IPA for free AltStore resigning
+      working-directory: source/mobile
+      run: 'python3 scripts/ios_ipa.py package --app ios-build/Build/Products/Release-iphoneos/GSM.app --output-dir
+        "$GITHUB_WORKSPACE" --ios-version "$GSM_IOS_MINIMUM_VERSION"
+
+        python3 scripts/ios_ipa.py check "$GITHUB_WORKSPACE/$GSM_IOS_IPA_NAME" --ios-version "$GSM_IOS_MINIMUM_VERSION"'
+    - name: Require packaged version build and checksums to match request
+      run: "python3 - <<'PYCODE'\nimport hashlib,json,os\nfrom pathlib import Path\nrequest=json.loads(Path('ios-build-request.json').read_text())\n\
+        metadata=json.loads(Path(os.environ['GSM_IOS_METADATA_NAME']).read_text())\nassert metadata['artifact']==os.environ['GSM_IOS_IPA_NAME']\
+        \ and metadata['version']==request['version']\nassert all(bundle['version']==request['version'] and bundle['build']==request['ios_build']\
+        \ for bundle in metadata['bundles'])\nassert metadata['requires_resigning'] is True and metadata['directly_installable']\
+        \ is False\nassert metadata['app_store_build'] is False and metadata['apple_team_id'] is None\nassert hashlib.sha256(Path(os.environ['GSM_IOS_IPA_NAME']).read_bytes()).hexdigest()==metadata['sha256']\n\
+        path=Path('iphone-build-provenance.json');provenance=json.loads(path.read_text())\nprovenance['device_ipa_sha256']=metadata['sha256']\n\
+        provenance['release_artifact_sha256s']={name:hashlib.sha256(Path(name).read_bytes()).hexdigest() for name\
+        \ in\n    (os.environ['GSM_IOS_IPA_NAME'],os.environ['GSM_IOS_METADATA_NAME'],'SHA256SUMS-iPhone.txt')}\n\
+        path.write_text(json.dumps(provenance,indent=2)+'\\n')\nprint('Validated release version/build and device\
+        \ IPA hash:',metadata['sha256'])\nPYCODE\nshasum -a 256 -c SHA256SUMS-iPhone.txt"
+    - name: Build owned iPhone simulator application
+      working-directory: source/mobile
+      run: "if ! xcodebuild -workspace ios/GSM.xcworkspace -scheme GSM -configuration Release \\\n  -sdk iphonesimulator\
+        \ -destination 'generic/platform=iOS Simulator' \\\n  ARCHS=\"$(uname -m)\" ONLY_ACTIVE_ARCH=YES -derivedDataPath\
+        \ ios-sim-build \\\n  CODE_SIGNING_ALLOWED=YES CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY=- \\\n  CODE_SIGN_STYLE=Manual\
+        \ DEVELOPMENT_TEAM= PROVISIONING_PROFILE_SPECIFIER= PROVISIONING_PROFILE= \\\n  COMPILER_INDEX_STORE_ENABLE=NO\
+        \ build > \"$GITHUB_WORKSPACE/iphone-simulator-build.log\" 2>&1; then\n  tail -160 \"$GITHUB_WORKSPACE/iphone-simulator-build.log\"\
+        \n  exit 1\nfi"
+      id: simulatorbuild
+    - name: Always preserve successfully built simulator before further validation
+      id: simulatorarchive
+      if: ${{ always() && steps.simulatorbuild.outcome == 'success' }}
+      run: "ditto -c -k --sequesterRsrc --keepParent \\\n  source/mobile/ios-sim-build/Build/Products/Release-iphonesimulator/GSM.app\
+        \ \\\n  GSM-simulator-xcode-signed-app.zip\npython3 - <<'PYCODE'\nimport hashlib,json,os,platform\nfrom\
+        \ pathlib import Path\narchive=Path('GSM-simulator-xcode-signed-app.zip');digest=hashlib.sha256()\nwith\
+        \ archive.open('rb') as source:\n    for block in iter(lambda:source.read(1024*1024),b''):\n        digest.update(block)\n\
+        original=json.loads(Path('iphone-build-provenance.json').read_text())\nprovenance={key:original[key] for\
+        \ key in ('source_commit','source_sha256','production_source_commit',\n             'production_tree_sha256','production_files','version','ios_build','build_run_id','build_request_commit')}\n\
+        provenance.update({'artifact':archive.name,'sha256':digest.hexdigest(),'size_in_bytes':archive.stat().st_size,\n\
+        \                   'architecture':platform.machine(),'xcode_build_succeeded':True,\n                  \
+        \ 'signing':'Xcode-generated simulated entitlements and neutral ad-hoc macOS signature',\n             \
+        \      'entitlement_and_ui_validation':'pending; inspect subsequent workflow step outcomes',\n         \
+        \          'retained_device_ipa_sha256':original['device_ipa_sha256']})\nPath('GSM-simulator-xcode-signed-app.provenance.json').write_text(json.dumps(provenance,indent=2)+'\\\
+        n')\nPath('SHA256SUMS-simulator.txt').write_text(digest.hexdigest()+'  '+archive.name+'\\n')\nprint('Preserved\
+        \ exact Xcode-built simulator before entitlement/UI checks:',digest.hexdigest())\nPYCODE"
+    - name: Keep exact signed simulator for future UI retries
+      if: ${{ always() && steps.simulatorarchive.outcome == 'success' }}
+      uses: actions/upload-artifact@v4
+      with:
+        name: gsm-iphone-simulator-xcode-${{ github.run_id }}
+        retention-days: 7
+        if-no-files-found: error
+        path: 'GSM-simulator-xcode-signed-app.zip
+
+          GSM-simulator-xcode-signed-app.provenance.json
+
+          SHA256SUMS-simulator.txt
+
+          iphone-build-provenance.json'
+    - name: Require Xcode simulator sections and neutral macOS signatures
+      run: "python3 - <<'PYCODE'\nimport json, os, plistlib, struct, subprocess\nfrom pathlib import Path\n\napp\
+        \ = Path('source/mobile/ios-sim-build/Build/Products/Release-iphonesimulator/GSM.app')\nderived = Path('source/mobile/ios-sim-build')\n\
+        expected = {'app.gsm.mobile', 'app.gsm.mobile.broadcast', 'app.gsm.mobile.controls'}\nbundles = sorted(app.glob('PlugIns/*.appex'))\
+        \ + [app]\nassert len(bundles) == 3\nreports = []\n\ndef sections(binary):\n    size = binary.stat().st_size\n\
+        \    with binary.open('rb') as stream:\n        header = stream.read(32)\n        assert len(header) ==\
+        \ 32 and header[:4] == b'\\xcf\\xfa\\xed\\xfe', str(binary)\n        _, cpu, _, kind, count, length, _,\
+        \ _ = struct.unpack('<8I', header)\n        assert cpu == 0x0100000C and kind == 2 and 0 < count < 65536\n\
+        \        assert length <= size - 32\n        commands = stream.read(length)\n        position = 0\n    \
+        \    result = {}\n        platforms = []\n        for _ in range(count):\n            command, command_size\
+        \ = struct.unpack_from('<II', commands, position)\n            assert command_size >= 8 and position + command_size\
+        \ <= len(commands)\n            if command == 0x32:\n                platforms.append(struct.unpack_from('<I',\
+        \ commands, position + 8)[0])\n            if command == 0x19:\n                assert command_size >= 72\n\
+        \                number = struct.unpack_from('<I', commands, position + 64)[0]\n                assert 72\
+        \ + number * 80 <= command_size\n                for index in range(number):\n                    offset\
+        \ = position + 72 + index * 80\n                    name = commands[offset:offset + 16].rstrip(b'\\0')\n\
+        \                    segment = commands[offset + 16:offset + 32].rstrip(b'\\0')\n                    if\
+        \ segment == b'__TEXT' and name in (b'__entitlements', b'__ents_der'):\n                        section_size\
+        \ = struct.unpack_from('<Q', commands, offset + 40)[0]\n                        file_offset = struct.unpack_from('<I',\
+        \ commands, offset + 48)[0]\n                        assert 0 < section_size < 1024 * 1024 and file_offset\
+        \ + section_size <= size\n                        stream.seek(file_offset)\n                        result[name.decode()]\
+        \ = stream.read(section_size)\n            position += command_size\n        assert position == len(commands)\
+        \ and platforms == [7], 'Expected arm64 iOS Simulator image'\n        assert set(result) == {'__entitlements',\
+        \ '__ents_der'}, 'Missing Xcode simulator entitlement sections: ' + str(binary)\n        return result\n\
+        \nfor bundle in bundles:\n    info = plistlib.loads((bundle / 'Info.plist').read_bytes())\n    identifier\
+        \ = info['CFBundleIdentifier']\n    assert identifier in expected\n    payloads = sections(bundle / info['CFBundleExecutable'])\n\
+        \    simulated = plistlib.loads(payloads['__entitlements'].rstrip(b'\\0'))\n    simulated_identity = simulated['application-identifier']\n\
+        \    assert simulated_identity in {identifier, 'FAKETEAMID.' + identifier}, (identifier, simulated)\n  \
+        \  assert simulated['com.apple.security.application-groups'] == ['group.app.gsm.mobile']\n    if 'keychain-access-groups'\
+        \ in simulated:\n        assert simulated_identity in simulated['keychain-access-groups'], simulated\n \
+        \   matches = []\n    for path in derived.rglob('*-Simulated.xcent'):\n        candidate = plistlib.loads(path.read_bytes())\n\
+        \        if candidate == simulated:\n            der = Path(str(path) + '.der')\n            if der.is_file():\n\
+        \                matches.append((path, der))\n    assert len(matches) == 1, ('Expected one matching Xcode-generated\
+        \ Simulated.xcent/DER', identifier, matches)\n    path, der = matches[0]\n    expected_der = der.read_bytes()\n\
+        \    assert expected_der and payloads['__ents_der'].startswith(expected_der)\n    assert not payloads['__ents_der'][len(expected_der):].strip(b'\\\
+        0'), 'Unexpected DER section data'\n    displayed = subprocess.run(['codesign', '--display', '--entitlements',\
+        \ ':-', str(bundle)],\n                               text=True, capture_output=True, check=True)\n    signature\
+        \ = {}\n    for output in (displayed.stdout, displayed.stderr):\n        start = output.find('<?xml')\n\
+        \        if start < 0:\n            start = output.find('<plist')\n        end = output.find('</plist>',\
+        \ start)\n        if start >= 0 and end >= 0:\n            signature = plistlib.loads(output[start:end +\
+        \ len('</plist>')].encode())\n            break\n    assert set(signature) <= {'get-task-allow', 'com.apple.security.get-task-allow'},\
+        \ (identifier, signature)\n    identity = subprocess.run(['codesign', '--display', '--verbose=4', str(bundle)],\n\
+        \                              text=True, capture_output=True, check=True)\n    assert 'Signature=adhoc'\
+        \ in identity.stdout + identity.stderr\n    assert 'TeamIdentifier=not set' in identity.stdout + identity.stderr\n\
+        \    reports.append({'identifier':identifier, 'simulated_entitlements':simulated,\n                    'macos_signature_entitlements':signature,\n\
+        \                    'xcode_simulated_xcent':str(path), 'xcode_simulated_der':str(der)})\nassert {report['identifier']\
+        \ for report in reports} == expected\nsubprocess.run(['codesign', '--verify', '--deep', '--strict', str(app)],\
+        \ check=True)\nPath('iphone-simulator-entitlements.json').write_text(json.dumps(reports, indent=2) + '\\\
+        n')\nprint('PASS: Xcode embedded simulator App ID/App Group/DER sections; actual ad-hoc macOS signatures\
+        \ contain no iOS capabilities')\nPYCODE"
+    - name: Boot Xcode-signed simulator and retain actual launch errors
+      run: "python3 - <<'PYCODE'\nimport runpy, subprocess, sys\nfrom pathlib import Path\nfrom unittest.mock import\
+        \ patch\noriginal = subprocess.check_output\nlog = Path('iphone-simulator-launch.log')\n\ndef checked(*arguments,\
+        \ **keywords):\n    try:\n        output = original(*arguments, **keywords)\n    except subprocess.CalledProcessError\
+        \ as error:\n        output = error.output or error.stderr or ''\n        if isinstance(output, bytes):\n\
+        \            output = output.decode(errors='replace')\n        with log.open('a') as target:\n         \
+        \   target.write(repr(arguments[0]) + '\\n' + output + '\\n')\n        print(output, flush=True)\n     \
+        \   raise\n    text = output.decode(errors='replace') if isinstance(output, bytes) else output\n    with\
+        \ log.open('a') as target:\n        target.write(repr(arguments[0]) + '\\n' + text + '\\n')\n    return\
+        \ output\n\nsys.argv = ['source/mobile/tests/ios_simulator.py', 'boot',\n            'source/mobile/ios-sim-build/Build/Products/Release-iphonesimulator/GSM.app']\n\
+        with patch('subprocess.check_output', side_effect=checked):\n    runpy.run_path(sys.argv[0], run_name='__main__')\n\
+        PYCODE"
+    - name: Validate complete iPhone navigation preferences restart and About
+      run: "curl -fL --retry 3 https://github.com/mobile-dev-inc/Maestro/releases/download/cli-2.13.0/maestro.zip\
+        \ -o \"$RUNNER_TEMP/maestro.zip\"\nunzip -q \"$RUNNER_TEMP/maestro.zip\" -d \"$RUNNER_TEMP/gsm-maestro\"\
+        \nMAESTRO=\"$RUNNER_TEMP/gsm-maestro/maestro/bin/maestro\"\n\"$MAESTRO\" test --help > maestro-test-help.txt\n\
+        python3 -c \"from pathlib import Path; text=Path('maestro-test-help.txt').read_text(); assert '--debug-output'\
+        \ in text and '--test-output-dir' in text\"\n\"$MAESTRO\" --device \"$(cat iphone-simulator-udid.txt)\"\
+        \ test source/mobile/tests/ios_smoke.yaml \\\n  -e SCREENSHOT_DIR=\".\" --debug-output \"$GITHUB_WORKSPACE/maestro-debug\"\
+        \ \\\n  --test-output-dir \"$GITHUB_WORKSPACE/maestro-output\" --format JUNIT --output \"$GITHUB_WORKSPACE/iphone-ui-results.xml\"\
+        \nxcrun simctl io \"$(cat iphone-simulator-udid.txt)\" screenshot iphone-final.png\npython3 source/mobile/tests/ios_simulator.py\
+        \ inspect"
     - name: Always retain simulator launch and crash diagnostics
       if: always()
       continue-on-error: true
-      run: |-
-        python3 - <<'PYCODE'
-        import shutil, subprocess
-        from pathlib import Path
-
-        def capture(arguments, destination):
-            try:
-                result = subprocess.run(arguments, text=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=90)
-                Path(destination).write_text(result.stdout)
-                print('Diagnostic:', destination, 'exit', result.returncode)
-            except Exception as error:
-                Path(destination).write_text(repr(error))
-
-        udid_file = Path('iphone-simulator-udid.txt')
-        roots = [Path.home() / 'Library/Logs/DiagnosticReports']
-        if udid_file.is_file():
-            udid = udid_file.read_text().strip()
-            capture(['xcrun', 'simctl', 'spawn', udid, 'log', 'show', '--style', 'compact', '--last', '20m',
-                     '--predicate', 'process == "GSM" OR process == "amfid" OR process == "securityd" OR process == "runningboardd"'],
-                    'iphone-simulator-system.log')
-            capture(['xcrun', 'simctl', 'io', udid, 'screenshot', 'iphone-ui-last.png'], 'iphone-screenshot.log')
-            roots.append(Path.home() / 'Library/Developer/CoreSimulator/Devices' / udid / 'data/Library/Logs')
-        crashes = Path('iphone-crashes')
-        crashes.mkdir(exist_ok=True)
-        for root in roots:
-            if root.is_dir():
-                for pattern in ('GSM*.ips', 'GSM*.crash'):
-                    for path in root.rglob(pattern):
-                        if path.is_file():
-                            shutil.copy2(path, crashes / path.name)
-        xcents = Path('iphone-simulator-xcents')
-        xcents.mkdir(exist_ok=True)
-        for path in Path('source/mobile/ios-sim-build').rglob('*.xcent*'):
-            if path.is_file():
-                shutil.copy2(path, xcents / (str(path.relative_to('source/mobile/ios-sim-build')).replace('/', '__')))
-        print('Collected simulator launch stderr, system log, generated entitlement files, and GSM crash reports where available')
-        PYCODE
-    - name: Keep signed-simulator interface and launch evidence
+      run: "python3 - <<'PYCODE'\nimport shutil, subprocess\nfrom pathlib import Path\n\ndef capture(arguments,\
+        \ destination):\n    try:\n        result = subprocess.run(arguments, text=True, stdout=subprocess.PIPE,\
+        \ stderr=subprocess.STDOUT, timeout=90)\n        Path(destination).write_text(result.stdout)\n        print('Diagnostic:',\
+        \ destination, 'exit', result.returncode)\n    except Exception as error:\n        Path(destination).write_text(repr(error))\n\
+        \nudid_file = Path('iphone-simulator-udid.txt')\nroots = [Path.home() / 'Library/Logs/DiagnosticReports']\n\
+        if udid_file.is_file():\n    udid = udid_file.read_text().strip()\n    capture(['xcrun', 'simctl', 'spawn',\
+        \ udid, 'log', 'show', '--style', 'compact', '--last', '20m',\n             '--predicate', 'process == \"\
+        GSM\" OR process == \"amfid\" OR process == \"securityd\" OR process == \"runningboardd\"'],\n         \
+        \   'iphone-simulator-system.log')\n    capture(['xcrun', 'simctl', 'io', udid, 'screenshot', 'iphone-ui-last.png'],\
+        \ 'iphone-screenshot.log')\n    roots.append(Path.home() / 'Library/Developer/CoreSimulator/Devices' / udid\
+        \ / 'data/Library/Logs')\ncrashes = Path('iphone-crashes')\ncrashes.mkdir(exist_ok=True)\nfor root in roots:\n\
+        \    if root.is_dir():\n        for pattern in ('GSM*.ips', 'GSM*.crash'):\n            for path in root.rglob(pattern):\n\
+        \                if path.is_file():\n                    shutil.copy2(path, crashes / path.name)\nxcents\
+        \ = Path('iphone-simulator-xcents')\nxcents.mkdir(exist_ok=True)\nfor path in Path('source/mobile/ios-sim-build').rglob('*.xcent*'):\n\
+        \    if path.is_file():\n        shutil.copy2(path, xcents / (str(path.relative_to('source/mobile/ios-sim-build')).replace('/',\
+        \ '__')))\nprint('Collected simulator launch stderr, system log, generated entitlement files, and GSM crash\
+        \ reports where available')\nPYCODE"
+    - name: Keep lightweight iPhone interface evidence
       if: always()
       uses: actions/upload-artifact@v4
       with:
-        name: gsm-iphone-ui-final-${{ github.run_id }}
+        name: gsm-iphone-ui-${{ github.run_id }}
         retention-days: 7
         if-no-files-found: ignore
-        path: |-
-          iphone-*.png
+        path: 'iphone-*.png
+
           iphone-ui-results.xml
-          iphone-runtime.log
-          iphone-ui-retry-provenance.json
-          maestro-debug/**
-          maestro-test-help.txt
-          maestro-output/**
-          iphone-*.log
-          iphone-production-tree-sha256.txt
+
           iphone-simulator-entitlements.json
+
           iphone-crashes/**
+
+          maestro-debug/**
+
+          maestro-output/**
+
+          maestro-test-help.txt'
+    - name: Keep iPhone build and validation diagnostics
+      if: always()
+      uses: actions/upload-artifact@v4
+      with:
+        name: gsm-iphone-test-${{ github.run_id }}
+        retention-days: 7
+        if-no-files-found: ignore
+        path: 'GSM-iPhone-*-test.ipa
+
+          GSM-iPhone-*-test.metadata.json
+
+          SHA256SUMS-iPhone.txt
+
+          GSM-device-app.zip
+
+          iphone-*.log
+
+          iphone-*.png
+
+          iphone-ui-results.xml
+
+          iphone-build-provenance.json
+
+          iphone-production-tree-sha256.txt
+
+          iphone-simulator-entitlements.json
+
           iphone-simulator-xcents/**
-          GSM-simulator-xcode-signed-app.provenance.json
-          SHA256SUMS-simulator.txt
-    - name: Require producer IPA and manifest hashes to remain unchanged
-      run: |-
-        python3 - <<'PYCODE'
-        import hashlib, json
-        from pathlib import Path
-        provenance = json.loads(Path('iphone-ui-retry-provenance.json').read_text())
-        for name, expected in provenance['retained_sha256s'].items():
-            digest = hashlib.sha256()
-            with Path(name).open('rb') as stream:
-                for block in iter(lambda: stream.read(1024 * 1024), b''):
-                    digest.update(block)
-            assert digest.hexdigest() == expected, 'Preserved artifact changed: ' + name
-        assert Path('source/mobile/INSTALL-IPHONE-LINUX.txt').is_file()
-        print('The release IPA, metadata, checksum manifest, and simulator ZIP retain their producer hashes')
-        PYCODE
-        shasum -a 256 -c SHA256SUMS-iPhone.txt
-        shasum -a 256 -c SHA256SUMS-simulator.txt
+
+          iphone-crashes/**
+
+          maestro-debug/**
+
+          maestro-output/**'
+    - name: Require unchanged validated artifacts before release
+      run: "python3 - <<'PYCODE'\nimport hashlib,json,os\nfrom pathlib import Path\nrequest=json.loads(Path('ios-build-request.json').read_text())\n\
+        metadata=json.loads(Path(os.environ['GSM_IOS_METADATA_NAME']).read_text())\nassert metadata['artifact']==os.environ['GSM_IOS_IPA_NAME']\
+        \ and metadata['version']==request['version']\nassert all(bundle['version']==request['version'] and bundle['build']==request['ios_build']\
+        \ for bundle in metadata['bundles'])\nassert metadata['requires_resigning'] is True and metadata['directly_installable']\
+        \ is False\nassert metadata['app_store_build'] is False and metadata['apple_team_id'] is None\nassert hashlib.sha256(Path(os.environ['GSM_IOS_IPA_NAME']).read_bytes()).hexdigest()==metadata['sha256']\n\
+        path=Path('iphone-build-provenance.json');provenance=json.loads(path.read_text())\nassert provenance['device_ipa_sha256']==metadata['sha256'],'Device\
+        \ IPA changed during validation'\nfor name,expected in provenance['release_artifact_sha256s'].items():\n\
+        \    assert hashlib.sha256(Path(name).read_bytes()).hexdigest()==expected,'Validated artifact changed: '+name\n\
+        print('Validated release version/build and device IPA hash:',metadata['sha256'])\nPYCODE\nshasum -a 256\
+        \ -c SHA256SUMS-iPhone.txt\nshasum -a 256 -c SHA256SUMS-simulator.txt"
     - name: Publish validated iPhone test package
       env:
         GH_TOKEN: ${{ github.token }}
-      run: |
-        cat > iphone-release-notes.md <<'NOTES'
-        Teste nativo do GSM para iPhone 14 com iOS 18 ou mais recente.
-
-        Instale pelo SideStore (Linux via iLoader oficial) ou AltStore Classic usando sua conta Apple gratuita. O pacote usa assinatura ad-hoc apenas para preservar os recursos que o instalador precisa reassinar; não instala diretamente pelo Safari e não foi publicado na App Store. Mantenha todas as extensões ao instalar. Contas gratuitas precisam renovar os apps a cada 7 dias.
-
-        Biblioteca, álbuns, temas GSM, importação, reprodução, recorte, compartilhamento do iOS e sincronização opcional da biblioteca. ReplayKit com gravação/replay, resolução/FPS/qualidade selecionados, duração personalizada de 15 segundos a 10 minutos, áudio do app e microfone misturados para reprodução comum. Controles GSM na Central de Controle para salvar, pausar/retomar e abrir gravação; iniciar transmissão exige confirmação do iOS.
-
-        Exportação MP4 sem recodificar o vídeo, armazenamento temporário em disco, recuperação de arquivos pendentes e som original de confirmação após salvamento. As verificações de compilação, armazenamento, áudio e interface foram automatizadas. Captura ReplayKit, assinatura gratuita e desempenho em jogos precisam da validação no iPhone físico. Apps podem bloquear captura de vídeo/áudio. Mudanças de orientação que não permitam preservar todos os quadros no MP4 são informadas.
-        NOTES
-        if gh release view ios-v0.6.0-test.1 --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
-          echo 'Refusing replacement of an existing tested iPhone package.'
-          exit 1
-        fi
-        gh release create ios-v0.6.0-test.1 GSM-iPhone-0.6.0-test.ipa GSM-iPhone-0.6.0-test.metadata.json SHA256SUMS-iPhone.txt source/mobile/INSTALL-IPHONE-LINUX.txt --repo "$GITHUB_REPOSITORY" --title 'GSM iPhone 0.6.0 teste' --notes-file iphone-release-notes.md --prerelease --latest=false
+      run: "python3 require-backend-capabilities.py\npython3 - <<'PYCODE'\nimport json\nfrom pathlib import Path\n\
+        request=json.loads(Path('ios-build-request.json').read_text())\nnotes=request['release_notes'];assert isinstance(notes,str)\
+        \ and 40<=len(notes)<=20000\nPath('iphone-release-notes.md').write_text(notes)\nPYCODE\nif gh release view\
+        \ \"$GSM_IOS_RELEASE_TAG\" --repo \"$GITHUB_REPOSITORY\" >/dev/null 2>&1; then\n  echo 'Refusing replacement\
+        \ of an existing tested iPhone package.'\n  exit 1\nfi\ngh release create \"$GSM_IOS_RELEASE_TAG\" \"$GSM_IOS_IPA_NAME\"\
+        \ \"$GSM_IOS_METADATA_NAME\" SHA256SUMS-iPhone.txt source/mobile/INSTALL-IPHONE-LINUX.txt iphone-build-provenance.json\
+        \ \\\n  --repo \"$GITHUB_REPOSITORY\" --title \"GSM iPhone $GSM_IOS_VERSION teste\" --notes-file iphone-release-notes.md\
+        \ \\\n  --draft --prerelease --latest=false --target \"$GITHUB_SHA\"\ngh release edit \"$GSM_IOS_RELEASE_TAG\"\
+        \ --repo \"$GITHUB_REPOSITORY\" --draft=false --latest=false\n"
     - name: Remove temporary source-access material
       if: always()
       run: rm -f ios-private-build.json

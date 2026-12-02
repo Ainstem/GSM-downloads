@@ -1,6 +1,6 @@
 {
-  "source_commit": "b42b33ed7aaa7178fdfbc4f5922ea2f3360dc625",
-  "source_sha256": "b12b5922543fa71b87affc9f8ae6b36044368cd553d9e0348fd7277a2d328ccb",
-  "version": "0.16.2-alpha",
-  "request_id": "linux-low-latency-native-notification"
+  "source_commit": "d51c6f7d5996663b2a86a51c01b3ea78013b5b67",
+  "source_sha256": "a681f8fa3cb7cf3a5cf17f848120e2cf0611e1147a04f2a2f4b4fc6481c4cdc0",
+  "version": "0.16.3-alpha",
+  "request_id": "dec02-audio-orientation-login-resource-fixes"
 }

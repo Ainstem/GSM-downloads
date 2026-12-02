@@ -1,34 +1,71 @@
-"""Publish checksummed installers only after independent platform validation."""
-import base64,hashlib,json,os,subprocess,urllib.request,time
+"""Publish exact validated installers, corresponding media sources, then the channel."""
+import base64,hashlib,json,os,re,subprocess,urllib.request,time
 from pathlib import Path
-request=json.loads(Path('desktop-publish-request.json').read_text());version=request['version'];repo='Ainstem/GSM-downloads';tag='v'+version
-assert os.environ['GITHUB_REPOSITORY']==repo and version=='0.16.2-alpha'
-notes="# GSM 0.16.2 alpha\n\nA seção Conta usa o perfil da conta conectada, incluindo nome, foto e alterações salvas por conta. Remove o painel de atividade: a presença fica ativa para a conta Discord conectada e pode ser ocultada nas configurações do próprio Discord.\n\nNotificações WAV usam saída nativa leve (Windows/PulseAudio), mantendo amostragem, canais e volume. Qt Multimedia continua como alternativa quando a saída nativa não está disponível. Evita carregar o backend de vídeo apenas para tocar o som de salvamento. Teste isolado Linux com saída PulseAudio: RSS de 36.656 para 20.364 KiB; isso não representa a memória total do aplicativo.\n\nGalerias ocultas deixam de manter os cartões. A prévia de prints decodifica para o tamanho exibido e libera a imagem ao fechar, sem alterar o arquivo original. No Windows, os módulos de encoder NVIDIA/Intel só são sondados quando há uma GPU correspondente; computadores híbridos e falhas de enumeração preservam a compatibilidade. O mixer de áudio Linux utiliza um único worker por grafo, sem alterar amostras, timestamps ou encoder.\n\nResolução, FPS, bitrate e buffers de captura permanecem configurados pelo usuário. O painel mantém a soma RSS de todos os processos. A meta total de 100–150 MB com replay ativo ainda não foi demonstrada no hardware do usuário; a captura anterior sozinha consumia cerca de 190 MiB, dos quais aproximadamente 107 MiB eram Mesa/LLVM. Não há garantia de teto universal.\n"+'\nFonte validada: Linux '+request['candidates']['linux']['source_commit']+'; Windows '+request['candidates']['windows']['source_commit']+'\n'
-Path('desktop-release-notes.md').write_text(notes)
-Path('release-info.json').write_text(json.dumps({'name':'GSM 0.16.2 alpha','body':notes}))
-subprocess.run(['python3','make-manifest.py',version,'installers','release-info.json'],check=True)
-files=[Path('installers')/f'GSM-Linux-x86_64-{version}.run',Path('installers')/f'GSM-Setup-{version}.exe',Path('installers')/f'GSM-Linux-Media-Sources-{version}.tar.gz']
-def prefix(file):
- with file.open('rb') as stream:return stream.read(2)
-assert prefix(files[0])==b'#!' and prefix(files[1])==b'MZ' and prefix(files[2])==b'\x1f\x8b'
-assert all(f.stat().st_size>100_000 for f in files)
-existing=subprocess.run(['gh','release','view',tag,'--repo',repo],stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
-assert existing.returncode!=0,'Refusing to replace an existing release'
-subprocess.run(['gh','release','create',tag,'--repo',repo,'--draft','--prerelease','--title','GSM 0.16.2 alpha','--notes-file','desktop-release-notes.md','--latest=false'],check=True)
-subprocess.run(['gh','release','upload',tag,*map(str,files),'update.json','SHA256SUMS','--repo',repo],check=True)
-subprocess.run(['gh','release','edit',tag,'--repo',repo,'--draft=false','--latest=false'],check=True)
-for file in files:
- address=f'https://github.com/{repo}/releases/download/{tag}/'+file.name
- for attempt in range(5):
-  try:
-   with urllib.request.urlopen(urllib.request.Request(address,method='HEAD'),timeout=30):pass
-   break
-  except Exception:
-   if attempt==4:raise
-   time.sleep(3)
-previous=json.loads(subprocess.check_output(['gh','api',f'repos/{repo}/contents/update.json']))
-old=json.loads(base64.b64decode(previous['content']));assert tuple(map(int,old['version'].split('-')[0].split('.')))<tuple(map(int,version.split('-')[0].split('.'))),'Refusing channel downgrade or replacement'
-body={'message':'Publish verified desktop 0.16 update channel','sha':previous['sha'],'branch':'main','content':base64.b64encode(Path('update.json').read_bytes()).decode()}
-Path('/tmp/gsm-desktop-channel.json').write_text(json.dumps(body))
-subprocess.run(['gh','api','--method','PUT',f'repos/{repo}/contents/update.json','--input','/tmp/gsm-desktop-channel.json'],check=True,stdout=subprocess.DEVNULL)
-print('Public installers, corresponding media sources, checksums and update feed published')
+from importlib.util import spec_from_file_location,module_from_spec
+REPO='Ainstem/GSM-downloads'
+
+def digest(path):
+    value=hashlib.sha256()
+    with Path(path).open('rb') as source:
+        for block in iter(lambda:source.read(1024*1024),b''):value.update(block)
+    return value.hexdigest()
+
+def require_artifacts(request,verified,folder):
+    assert verified['version']==request['version'] and verified['source_commit']==request['source_commit']
+    assert verified['source_sha256']==request['source_sha256']
+    version=request['version'];expected={
+        'linux':[f'GSM-Linux-x86_64-{version}.run',f'GSM-Linux-Media-Sources-{version}.tar.gz'],
+        'windows':[f'GSM-Setup-{version}.exe']}
+    for system in ['linux','windows']:
+        provenance=json.loads((folder/f'desktop-{system}-provenance.json').read_text())
+        candidate=verified['candidates'][system]
+        for key in ['version','source_commit','source_sha256']:assert provenance[key]==request[key],key
+        assert provenance['platform']==system
+        assert provenance['build_run_id']==candidate['run_id']
+        assert provenance['build_request_commit']==candidate['request_commit']
+        assert set(provenance['artifact_files'])==set(expected[system])
+        for name,record in provenance['artifact_files'].items():
+            file=folder/name
+            assert file.is_file() and file.stat().st_size==record['size'] and record['size']>100000
+            assert digest(file)==record['sha256'],'Installer bytes differ from validated build: '+name
+    return [folder/name for system in ['linux','windows'] for name in expected[system]]
+
+def main():
+    assert os.environ['GITHUB_REPOSITORY']==REPO
+    spec=spec_from_file_location('candidate_policy','verify-desktop-candidates.py');policy=module_from_spec(spec);spec.loader.exec_module(policy)
+    request=policy.validate_request(json.loads(Path('desktop-publish-request.json').read_text()))
+    verified=json.loads(Path('verified-desktop-candidates.json').read_text())
+    files=require_artifacts(request,verified,Path('installers'));version=request['version'];tag='v'+version
+    notes=request['release_notes']+'\n\nFonte validada: '+request['source_commit']+'\n'
+    Path('desktop-release-notes.md').write_text(notes)
+    Path('release-info.json').write_text(json.dumps({'name':'GSM '+version.removesuffix('-alpha')+' alpha','body':notes}))
+    subprocess.run(['python3','make-manifest.py',version,'installers','release-info.json'],check=True)
+    for file,magic in [(files[0],b'#!'),(files[1],b'\x1f\x8b'),(files[2],b'MZ')]:
+        with file.open('rb') as stream:assert stream.read(2)==magic
+    def api(path):return json.loads(subprocess.check_output(['gh','api','repos/'+REPO+path],text=True))
+    existing=subprocess.run(['gh','release','view',tag,'--repo',REPO],stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
+    assert existing.returncode!=0,'Refusing to replace an existing release'
+    previous=api('/contents/update.json?ref=main');old=json.loads(base64.b64decode(previous['content']))
+    parse=lambda text:tuple(map(int,text.split('-')[0].split('.')))
+    assert parse(old['version'])<parse(version),'Refusing channel rollback or replacement'
+    subprocess.run(['gh','release','create',tag,'--repo',REPO,'--draft','--prerelease','--target',os.environ['GITHUB_SHA'],
+                    '--title','GSM '+version.removesuffix('-alpha')+' alpha','--notes-file','desktop-release-notes.md','--latest=false'],check=True)
+    # Corresponding Linux media sources stay attached to the same release as both installers.
+    subprocess.run(['gh','release','upload',tag,*map(str,files),'update.json','SHA256SUMS','verified-desktop-candidates.json','--repo',REPO],check=True)
+    subprocess.run(['gh','release','edit',tag,'--repo',REPO,'--draft=false','--latest=false'],check=True)
+    release=api('/releases/tags/'+tag);assert not release['draft']
+    assets={asset['name']:asset for asset in release['assets']}
+    for file in files:
+        asset=assets[file.name]
+        assert asset['state']=='uploaded' and asset['size']==file.stat().st_size
+        assert asset['digest']=='sha256:'+digest(file)
+    # Lease the current channel immediately before the write; reject a parallel newer publication.
+    latest=api('/contents/update.json?ref=main');latest_old=json.loads(base64.b64decode(latest['content']))
+    assert parse(latest_old['version'])<parse(version),'A newer desktop channel was already published'
+    body={'message':'Publish verified desktop '+version+' update channel [skip ci]','sha':latest['sha'],'branch':'main',
+          'content':base64.b64encode(Path('update.json').read_bytes()).decode()}
+    output=Path(os.environ['RUNNER_TEMP'])/'gsm-desktop-channel.json';output.write_text(json.dumps(body))
+    try:subprocess.run(['gh','api','--method','PUT',f'repos/{REPO}/contents/update.json','--input',str(output)],check=True,stdout=subprocess.DEVNULL)
+    finally:output.unlink()
+    print('Exact validated desktop installers, corresponding media sources, checksums, and update channel published')
+if __name__=='__main__':main()

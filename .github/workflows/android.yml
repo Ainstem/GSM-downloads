@@ -7,9 +7,11 @@ concurrency:
 jobs:
   android:
     runs-on: ubuntu-24.04
-    timeout-minutes: 60
+    timeout-minutes: 75
     steps:
     - uses: actions/checkout@v4
+    - name: Validate secret-free Android build tooling
+      run: python3 test-android-build-tools.py
     - name: Receive protected build transfer
       env:
         GH_TOKEN: ${{ github.token }}
@@ -52,24 +54,19 @@ jobs:
     - name: Sign and validate release
       run: python3 build-android.py sign
     - name: Prepare owned emulator
-      run: 'npm install --prefix "$RUNNER_TEMP/gsm-media-tools" --ignore-scripts --no-audit
-        --no-fund @ffmpeg-installer/linux-x64@4.1.0 @ffprobe-installer/linux-x64@5.2.0
+      run: 'npm install --prefix "$RUNNER_TEMP/gsm-media-tools" --ignore-scripts --no-audit --no-fund @ffmpeg-installer/linux-x64@4.1.0
+        @ffprobe-installer/linux-x64@5.2.0
 
-        chmod +x "$RUNNER_TEMP/gsm-media-tools/node_modules/@ffmpeg-installer/linux-x64/ffmpeg"
-        "$RUNNER_TEMP/gsm-media-tools/node_modules/@ffprobe-installer/linux-x64/ffprobe"
+        chmod +x "$RUNNER_TEMP/gsm-media-tools/node_modules/@ffmpeg-installer/linux-x64/ffmpeg" "$RUNNER_TEMP/gsm-media-tools/node_modules/@ffprobe-installer/linux-x64/ffprobe"
 
-        "$RUNNER_TEMP/gsm-media-tools/node_modules/@ffmpeg-installer/linux-x64/ffmpeg"
-        -version
+        "$RUNNER_TEMP/gsm-media-tools/node_modules/@ffmpeg-installer/linux-x64/ffmpeg" -version
 
-        "$RUNNER_TEMP/gsm-media-tools/node_modules/@ffprobe-installer/linux-x64/ffprobe"
-        -version
+        "$RUNNER_TEMP/gsm-media-tools/node_modules/@ffprobe-installer/linux-x64/ffprobe" -version
 
-        printf ''%s\n'' "$RUNNER_TEMP/gsm-media-tools/node_modules/@ffmpeg-installer/linux-x64"
-        "$RUNNER_TEMP/gsm-media-tools/node_modules/@ffprobe-installer/linux-x64" >>
-        "$GITHUB_PATH"
+        printf ''%s\n'' "$RUNNER_TEMP/gsm-media-tools/node_modules/@ffmpeg-installer/linux-x64" "$RUNNER_TEMP/gsm-media-tools/node_modules/@ffprobe-installer/linux-x64"
+        >> "$GITHUB_PATH"
 
-        echo ''KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"''
-        | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+        echo ''KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"'' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
 
         sudo udevadm control --reload-rules
 
@@ -86,25 +83,28 @@ jobs:
         ram-size: 2048M
         disable-animations: true
         emulator-boot-timeout: 300
-        emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim
-          -camera-back none -camera-front none
-        script: |
-          python source/mobile/tests/android_smoke.py GSM-Android-0.6.0-alpha.apk
-          adb install -r -t GSM-Android-instrumentation.apk
-          adb shell appops set app.gsm.mobile REQUEST_INSTALL_PACKAGES allow
-          adb shell am instrument -w app.gsm.mobile.test/androidx.test.runner.AndroidJUnitRunner | tee android-update-instrumentation.txt
-          python source/mobile/tests/android_update_smoke.py
+        emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none -camera-front
+          none
+        script: "python source/mobile/tests/android_smoke.py GSM-Android-0.7.0-alpha.apk\nadb install -r -t GSM-Android-instrumentation.apk\n\
+          adb shell appops set app.gsm.mobile REQUEST_INSTALL_PACKAGES allow\nadb shell am instrument -w app.gsm.mobile.test/androidx.test.runner.AndroidJUnitRunner\
+          \ | tee android-update-instrumentation.txt\npython source/mobile/tests/android_update_smoke.py\n\npython3\
+          \ verify-instrumentation-result.py android-update-instrumentation.txt\nadb pull /data/user/0/app.gsm.mobile/cache/android-rotation-fixture.json\
+          \ android-rotation-fixture.json\npython3 - <<'PYCODE'\nimport json,subprocess\nfrom pathlib import Path\n\
+          assert subprocess.check_output(['adb','shell','getprop','ro.kernel.qemu'],text=True).strip()=='1'\nproof=json.loads(Path('android-rotation-fixture.json').read_text())\n\
+          for role in ['mixed','uniform']:\n    name=proof[role+'_file']\n    assert name==Path(name).name and name.startswith('android-rotation-')\
+          \ and name.endswith('.mp4')\n    subprocess.run(['adb','pull','/data/user/0/app.gsm.mobile/cache/'+name,name],check=True)\n\
+          PYCODE\npython3 source/mobile/tests/check_android_rotation.py\n"
     - name: Keep owned emulator diagnostics
       if: always()
       continue-on-error: true
       uses: actions/upload-artifact@v4
       with:
         name: gsm-android-validation-${{ github.run_id }}
-        retention-days: 1
+        retention-days: 7
         if-no-files-found: ignore
         path: 'GSM-Android-instrumentation.apk
 
-          GSM-Android-0.6.0-alpha.apk
+          GSM-Android-0.7.0-alpha.apk
 
           SHA256SUMS-Android.txt
 
@@ -125,41 +125,25 @@ jobs:
 
           android-update.json
 
+
+          android-build-provenance.json
+
+          android-rotation*.mp4
+
+          android-rotation-fixture.json
+
           '
     - name: Publish validated Android APK
       env:
         GH_TOKEN: ${{ github.token }}
-      run: 'cat > android-release-notes.md <<''NOTES''
-
-        GSM Android 0.6.0 alpha
-
-        Controle flutuante compacto com ícone GSM recolhido e três ações lado a lado: pausar/ativar replay, salvar replay e gravar tela. Botões com ícones e rótulos completos.
-
-        Duração personalizada do replay de 15 segundos a 10 minutos, além das opções rápidas existentes.
-
-        Salvamento de replays longos otimizado para reduzir a disputa de CPU e armazenamento com a captura, preservando a resolução, os FPS e as faixas de áudio selecionados. Arquivos temporários em disco e buffers reutilizados.
-
-        Mesmo aviso sonoro das versões PC, reproduzido somente depois da confirmação do salvamento. Falhas não geram som de sucesso.
-
-        Tema GSM vermelho por padrão. Sem chat integrado. Compartilhamento de arquivos pelo Android e sincronização opcional da biblioteca.
-
-        Atualização pelo app em Ajustes > Sobre e atualizações: download, tamanho, SHA-256, pacote, versão e assinatura verificados antes da confirmação do Android. Usa a mesma assinatura da versão 0.5 e preserva os dados existentes.
-
-        APK independente para ARM32, ARM64 e x86_64. Versão alpha para testes em aparelhos reais. O desempenho varia conforme o aparelho e os aplicativos em uso; não há garantia universal de RAM ou de ausência de variação de FPS.
-
-        NOTES
-
-        if gh release view android-v0.6.0-alpha --repo "$GITHUB_REPOSITORY" >/dev/null
-        2>&1; then echo ''Release already exists; refusing replacement.''; exit 1;
-        fi
-
-        gh release create android-v0.6.0-alpha GSM-Android-0.6.0-alpha.apk SHA256SUMS-Android.txt android-update.json
-        --repo "$GITHUB_REPOSITORY" --title ''GSM Android 0.6.0 alpha'' --notes-file
-        android-release-notes.md --prerelease --latest=false
-
-        python3 publish-android-feed.py
-
-        '
+      run: "python3 require-backend-capabilities.py\npython3 - <<'PYCODE'\nimport json\nfrom pathlib import Path\n\
+        request=json.loads(Path('android-build-request.json').read_text())\nPath('android-release-notes.md').write_text(request['release_notes'])\n\
+        PYCODE\nif gh release view android-v0.7.0-alpha --repo \"$GITHUB_REPOSITORY\" >/dev/null 2>&1; then\n  echo\
+        \ 'Release already exists; refusing replacement.'\n  exit 1\nfi\ngh release create android-v0.7.0-alpha\
+        \ GSM-Android-0.7.0-alpha.apk SHA256SUMS-Android.txt android-update.json android-build-provenance.json \\\
+        \n  --repo \"$GITHUB_REPOSITORY\" --title 'GSM Android 0.7.0 alpha' --notes-file android-release-notes.md\
+        \ \\\n  --draft --prerelease --latest=false --target \"$GITHUB_SHA\"\ngh release edit android-v0.7.0-alpha\
+        \ --repo \"$GITHUB_REPOSITORY\" --draft=false --latest=false\npython3 publish-android-feed.py\n"
     - name: Remove transient signing material
       if: always()
       run: rm -f android-private-build.json

@@ -1,8 +1,4 @@
 name: Publish independently validated desktop installers
-on:
-  push:
-    branches: [main]
-    paths: [desktop-publish-request.json]
 permissions:
   contents: write
   actions: read
@@ -14,24 +10,34 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v4
-      - name: Validate candidate provenance and successful platform jobs
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: python3 test-desktop-candidates.py && python3 verify-desktop-candidates.py
-      - uses: actions/download-artifact@v4
-        with:
-          name: gsm-desktop-linux-46383975568
-          run-id: 46383975568
-          github-token: ${{ github.token }}
-          path: installers
-      - uses: actions/download-artifact@v4
-        with:
-          name: gsm-desktop-windows-46379055350
-          run-id: 46379055350
-          github-token: ${{ github.token }}
-          path: installers
-      - name: Publish all validated files before updating the channel
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: python3 publish-desktop.py
+    - uses: actions/checkout@v4
+    - name: Validate candidate provenance and successful platform jobs
+      env:
+        GH_TOKEN: ${{ github.token }}
+      run: 'python3 test-desktop-candidates.py
+
+        python3 verify-desktop-candidates.py'
+    - uses: actions/download-artifact@v4
+      with:
+        name: ${{ env.GSM_DESKTOP_LINUX_ARTIFACT_NAME }}
+        run-id: ${{ env.GSM_DESKTOP_LINUX_RUN_ID }}
+        github-token: ${{ github.token }}
+        path: installers
+    - uses: actions/download-artifact@v4
+      with:
+        name: ${{ env.GSM_DESKTOP_WINDOWS_ARTIFACT_NAME }}
+        run-id: ${{ env.GSM_DESKTOP_WINDOWS_RUN_ID }}
+        github-token: ${{ github.token }}
+        path: installers
+    - name: Publish all validated files before updating the channel
+      env:
+        GH_TOKEN: ${{ github.token }}
+      run: 'python3 require-backend-capabilities.py
+
+        python3 publish-desktop.py'
+'on':
+  push:
+    branches:
+    - main
+    paths:
+    - desktop-publish-request.json

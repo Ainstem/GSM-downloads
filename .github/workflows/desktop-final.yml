@@ -1,4 +1,4 @@
-name: Validate final lightweight GSM desktop release
+name: Build and validate GSM desktop from one source on free runners
 'on':
   push:
     branches:
@@ -8,7 +8,7 @@ name: Validate final lightweight GSM desktop release
 permissions:
   contents: write
 concurrency:
-  group: gsm-desktop-linux-015
+  group: gsm-desktop-validated-build
   cancel-in-progress: true
 jobs:
   linux:
@@ -26,36 +26,44 @@ jobs:
 
         python receive-desktop-transfer.py
 
-        python fetch-desktop-source.py fetch'
-    - run: sudo apt-get update && sudo apt-get install --no-install-recommends -y
-        ninja-build libssl-dev libgl1-mesa-dev libxkbcommon-dev libxcb-cursor0 libasound2t64
-        ffmpeg xvfb xauth libgl1-mesa-dri libxkbcommon-x11-0 libxcb-icccm4 libxcb-keysyms1
-        libxcb-xinerama0 patchelf
+        python fetch-desktop-source.py fetch
+
+        python validate-desktop-source.py
+
+        '
+    - name: Validate all delivery-service tests
+      run: 'python3 -m venv "$RUNNER_TEMP/gsm-service-env"
+
+        "$RUNNER_TEMP/gsm-service-env/bin/pip" -q install -r server/requirements.txt
+
+        test -f server/test_discord_auth.py
+
+        test -f server/__init__.py
+
+        "$RUNNER_TEMP/gsm-service-env/bin/python" -m unittest discover -s server -t . -p ''test_*.py'' -v'
+      env:
+        PYTHONDONTWRITEBYTECODE: '1'
+    - run: sudo apt-get update && sudo apt-get install --no-install-recommends -y ninja-build libssl-dev libgl1-mesa-dev
+        libxkbcommon-dev libxcb-cursor0 libasound2t64 ffmpeg xvfb xauth libgl1-mesa-dri libxkbcommon-x11-0 libxcb-icccm4
+        libxcb-keysyms1 libxcb-xinerama0 patchelf
     - uses: actions/cache@v4
       id: media-runtime
       with:
         path: source/vendor/linux-runtime
-        key: linux-media-ubuntu24-${{ hashFiles('source/packaging/prepare-linux-runtime.sh',
-          'source/packaging/bundle-linux-libraries.py', 'source/packaging/fetch-linux-sources.py',
-          'source/packaging/media-tool.sh', 'source/packaging/patch-linux-runtime.py',
-          'source/packaging/patch-gsr-niri.py', 'source/packaging/bind-platform-libs.sh')
-          }}
+        key: linux-media-ubuntu24-${{ hashFiles('source/packaging/prepare-linux-runtime.sh', 'source/packaging/bundle-linux-libraries.py',
+          'source/packaging/fetch-linux-sources.py', 'source/packaging/media-tool.sh', 'source/packaging/patch-linux-runtime.py',
+          'source/packaging/patch-gsr-niri.py', 'source/packaging/bind-platform-libs.sh') }}
     - name: Build updated bounded audio capture runtime and corresponding sources
       if: steps.media-runtime.outputs.cache-hit != 'true'
-      run: |
-        sudo sed -i 's/Types: deb$/Types: deb deb-src/' /etc/apt/sources.list.d/ubuntu.sources
-        sudo apt-get update
-        sudo apt-get install -y grim meson pkg-config libavcodec-dev libavformat-dev libavutil-dev libswresample-dev libavfilter-dev libx11-dev libxcomposite-dev libxrandr-dev libxfixes-dev libxdamage-dev libpulse-dev libva-dev libdrm-dev libwayland-dev libcap-dev libdbus-1-dev libpipewire-0.3-dev libspa-0.2-dev libspa-0.2-modules libpipewire-0.3-modules pipewire-bin libvulkan-dev dpkg-dev patchelf
-        if ! ./packaging/prepare-linux-runtime.sh; then
-          test -x vendor/linux-runtime/libexec/gpu-screen-recorder
-          test -f vendor/linux-runtime/GSM-AUDIO-SINGLE-WORKER
-          test -f vendor/linux-runtime/source-packages.txt
-          for gsm_source_retry in 1 2 3 4; do
-            python3 ../prefetch-exact-ubuntu-sources.py vendor/linux-runtime
-            if python3 packaging/fetch-linux-sources.py vendor/linux-runtime; then exit 0; fi
-          done
-          exit 1
-        fi
+      run: "sudo sed -i 's/Types: deb$/Types: deb deb-src/' /etc/apt/sources.list.d/ubuntu.sources\nsudo apt-get\
+        \ update\nsudo apt-get install -y grim meson pkg-config libavcodec-dev libavformat-dev libavutil-dev libswresample-dev\
+        \ libavfilter-dev libx11-dev libxcomposite-dev libxrandr-dev libxfixes-dev libxdamage-dev libpulse-dev libva-dev\
+        \ libdrm-dev libwayland-dev libcap-dev libdbus-1-dev libpipewire-0.3-dev libspa-0.2-dev libspa-0.2-modules\
+        \ libpipewire-0.3-modules pipewire-bin libvulkan-dev dpkg-dev patchelf\nif ! ./packaging/prepare-linux-runtime.sh;\
+        \ then\n  test -x vendor/linux-runtime/libexec/gpu-screen-recorder\n  test -f vendor/linux-runtime/GSM-AUDIO-SINGLE-WORKER\n\
+        \  test -f vendor/linux-runtime/source-packages.txt\n  for gsm_source_retry in 1 2 3 4; do\n    python3\
+        \ ../prefetch-exact-ubuntu-sources.py vendor/linux-runtime\n    if python3 packaging/fetch-linux-sources.py\
+        \ vendor/linux-runtime; then exit 0; fi\n  done\n  exit 1\nfi\n"
     - uses: jurplel/install-qt-action@v4
       with:
         version: 6.8.3
@@ -63,6 +71,7 @@ jobs:
         cache: true
     - run: cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
     - run: cmake --build build --parallel 2
+      name: Build desktop application
     - run: python3 tests/test_linux_installer.py
     - run: python3 tests/test_media_loader.py
     - run: python3 tests/test_localization.py
@@ -71,16 +80,15 @@ jobs:
       env:
         QT_QPA_PLATFORM: offscreen
         QT_QUICK_BACKEND: software
+      name: Run complete desktop test suite
     - name: Verify bounded software video and compositor session ownership
-      run: dbus-run-session -- xvfb-run -a -s '-screen 0 1920x1080x24' env QT_QPA_PLATFORM=xcb
-        QT_QUICK_BACKEND=software GSM_TEST_PRIVATE_DBUS=1 ./build/gsm-app-tests softwareVideoSurfacePaintsDecodedFrames
-        niriMonitorSessionOwnsSelectedOutputAndReleasesOnStop connectedMicrophonesAreListedWithFallbackAndReadableLabels
-        trashRetentionAndMarkersSurviveRestart
+      run: dbus-run-session -- xvfb-run -a -s '-screen 0 1920x1080x24' env QT_QPA_PLATFORM=xcb QT_QUICK_BACKEND=software
+        GSM_TEST_PRIVATE_DBUS=1 ./build/gsm-app-tests softwareVideoSurfacePaintsDecodedFrames niriMonitorSessionOwnsSelectedOutputAndReleasesOnStop
+        connectedMicrophonesAreListedWithFallbackAndReadableLabels trashRetentionAndMarkersSurviveRestart
     - name: Exercise editor and replay controls with rendered video
-      run: xvfb-run -a -s '-screen 0 1920x1080x24' env -u QT_QUICK_BACKEND QT_QPA_PLATFORM=xcb
-        QSG_RHI_BACKEND=opengl LIBGL_ALWAYS_SOFTWARE=1 ./build/gsm-app-tests embeddedAppearanceAndLanguageChangesWorkAtMinimumSize
-        monitorShortcutSavesImmediatelyWithoutOpeningASelectorWindow manualRecordingUsesHeaderAndPrintButtonEditsShortcut
-        libraryCardsFollowSelectedTheme timelineDragSeekAndReopeningSameClipKeepAValidSelection
+      run: xvfb-run -a -s '-screen 0 1920x1080x24' env -u QT_QUICK_BACKEND QT_QPA_PLATFORM=xcb QSG_RHI_BACKEND=opengl
+        LIBGL_ALWAYS_SOFTWARE=1 ./build/gsm-app-tests embeddedAppearanceAndLanguageChangesWorkAtMinimumSize monitorShortcutSavesImmediatelyWithoutOpeningASelectorWindow
+        manualRecordingUsesHeaderAndPrintButtonEditsShortcut libraryCardsFollowSelectedTheme timelineDragSeekAndReopeningSameClipKeepAValidSelection
         replayCardsEditInPlaceAndSettingsRemainClickable screenshotSavesPngSeparatelyAndRegionSelectionCanBeCancelledOrCropped
         regionSelectionGestureSavesOnlyTheDraggedArea deletionReleasesTheLastClipAndMenusHaveUsableWidth
     - run: ./packaging/package-linux.sh
@@ -101,21 +109,27 @@ jobs:
         name: GSM-Linux-validation-logs
         path: source/build/Testing/Temporary/*.log
         if-no-files-found: ignore
+    - name: Record exact validated desktop artifacts
+      run: python ../write-desktop-provenance.py --platform linux --request ../desktop-final-request.json --root
+        . --out dist/desktop-linux-provenance.json
     - uses: actions/upload-artifact@v4
       with:
         name: gsm-desktop-linux-${{ github.run_id }}
-        retention-days: 1
+        retention-days: 7
         compression-level: 0
         if-no-files-found: error
-        path: 'source/dist/GSM-Linux-x86_64-0.16.2-alpha.run
+        path: 'source/dist/GSM-Linux-x86_64-0.16.3-alpha.run
 
-          source/dist/GSM-Linux-Media-Sources-0.16.2-alpha.tar.gz'
+          source/dist/GSM-Linux-Media-Sources-0.16.3-alpha.tar.gz
+
+          source/dist/desktop-linux-provenance.json
+
+          '
     timeout-minutes: 100
     defaults:
       run:
         working-directory: source
   windows:
-    if: "!contains(github.event.head_commit.message, '[linux-only]')"
     permissions:
       contents: write
     runs-on: windows-2022
@@ -130,7 +144,11 @@ jobs:
 
         python receive-desktop-transfer.py
 
-        python fetch-desktop-source.py fetch'
+        python fetch-desktop-source.py fetch
+
+        python validate-desktop-source.py
+
+        '
     - uses: ilammy/msvc-dev-cmd@v1
       with:
         arch: x64
@@ -144,16 +162,15 @@ jobs:
       id: windows-media
       with:
         path: source/vendor/windows-media
-        key: windows-media-x64-${{ hashFiles('source/packaging/build-windows-media.sh')
-          }}
+        key: windows-media-x64-${{ hashFiles('source/packaging/build-windows-media.sh') }}
         restore-keys: windows-media-x64-
     - uses: msys2/setup-msys2@v2
       if: steps.windows-media.outputs.cache-hit != 'true'
       with:
         msystem: UCRT64
         update: true
-        install: make nasm diffutils tar xz curl mingw-w64-ucrt-x86_64-gcc mingw-w64-ucrt-x86_64-pkgconf
-          mingw-w64-ucrt-x86_64-meson mingw-w64-ucrt-x86_64-ninja
+        install: make nasm diffutils tar xz curl mingw-w64-ucrt-x86_64-gcc mingw-w64-ucrt-x86_64-pkgconf mingw-w64-ucrt-x86_64-meson
+          mingw-w64-ucrt-x86_64-ninja
     - name: Build bundled Windows FFmpeg and ffprobe
       timeout-minutes: 40
       if: steps.windows-media.outputs.cache-hit != 'true'
@@ -163,32 +180,27 @@ jobs:
       if: steps.windows-media.outputs.cache-hit != 'true'
       with:
         path: source/vendor/windows-media
-        key: windows-media-x64-${{ hashFiles('source/packaging/build-windows-media.sh')
-          }}
+        key: windows-media-x64-${{ hashFiles('source/packaging/build-windows-media.sh') }}
     - shell: pwsh
       run: ./packaging/prepare-obs.ps1
-    - run: cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DOBS_SDK="${{
-        github.workspace }}/source/vendor/obs-sdk"
+    - run: cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DOBS_SDK="${{ github.workspace }}/source/vendor/obs-sdk"
     - run: cmake --build build --parallel 2
+      name: Build desktop application
     - name: Stage Windows test runtime
       shell: pwsh
       run: "Copy-Item vendor/obs/bin/64bit/*.dll build/ -Force\nCopy-Item vendor/windows-media/bin/ffmpeg.exe,vendor/windows-media/bin/ffprobe.exe\
-        \ build/ -Force\nCopy-Item vendor/obs/data build/data -Recurse\nNew-Item -ItemType\
-        \ Directory -Force build/obs-plugins/64bit | Out-Null\nforeach ($module in\
-        \ @('win-capture','win-wasapi','obs-ffmpeg','obs-nvenc','obs-qsv11','obs-amf','obs-x264'))\
-        \ {\n  if (Test-Path \"vendor/obs/obs-plugins/64bit/$module.dll\") { Copy-Item\
-        \ \"vendor/obs/obs-plugins/64bit/$module.dll\" build/obs-plugins/64bit/ }\n\
-        }\nforeach ($tool in @('obs-ffmpeg-mux.exe','obs-nvenc-test.exe','obs-qsv-test.exe','obs-amf-test.exe'))\
-        \ {\n  if (Test-Path \"vendor/obs/bin/64bit/$tool\") { Copy-Item \"vendor/obs/bin/64bit/$tool\"\
-        \ build/ }\n}\n$env:PATH = \"$PWD/build;\" + $env:PATH\nAdd-Content $env:GITHUB_PATH\
-        \ \"$PWD/build\"\n& \"$PWD/build/ffmpeg.exe\" -version\nif ($LASTEXITCODE\
-        \ -ne 0) { throw 'FFmpeg de teste não abriu' }\n& \"$PWD/build/ffmpeg.exe\"\
-        \ -v error -f lavfi -i testsrc2=size=64x64:rate=5 -f lavfi -i sine=frequency=800:sample_rate=48000\
-        \ -t 0.6 -c:v libx264 -c:a aac -y \"$env:RUNNER_TEMP/gsm-media-check.mp4\"\
-        \nif ($LASTEXITCODE -ne 0) { throw 'As ferramentas de mídia não conseguiram\
-        \ gerar o vídeo de validação' }\nwindeployqt --release --compiler-runtime\
-        \ --qmldir qml build/gsm-app-tests.exe\nif ($LASTEXITCODE -ne 0) { throw 'Não\
-        \ foi possível preparar o runtime de testes' }\n"
+        \ build/ -Force\nCopy-Item vendor/obs/data build/data -Recurse\nNew-Item -ItemType Directory -Force build/obs-plugins/64bit\
+        \ | Out-Null\nforeach ($module in @('win-capture','win-wasapi','obs-ffmpeg','obs-nvenc','obs-qsv11','obs-amf','obs-x264'))\
+        \ {\n  if (Test-Path \"vendor/obs/obs-plugins/64bit/$module.dll\") { Copy-Item \"vendor/obs/obs-plugins/64bit/$module.dll\"\
+        \ build/obs-plugins/64bit/ }\n}\nforeach ($tool in @('obs-ffmpeg-mux.exe','obs-nvenc-test.exe','obs-qsv-test.exe','obs-amf-test.exe'))\
+        \ {\n  if (Test-Path \"vendor/obs/bin/64bit/$tool\") { Copy-Item \"vendor/obs/bin/64bit/$tool\" build/ }\n\
+        }\n$env:PATH = \"$PWD/build;\" + $env:PATH\nAdd-Content $env:GITHUB_PATH \"$PWD/build\"\n& \"$PWD/build/ffmpeg.exe\"\
+        \ -version\nif ($LASTEXITCODE -ne 0) { throw 'FFmpeg de teste não abriu' }\n& \"$PWD/build/ffmpeg.exe\"\
+        \ -v error -f lavfi -i testsrc2=size=64x64:rate=5 -f lavfi -i sine=frequency=800:sample_rate=48000 -t 0.6\
+        \ -c:v libx264 -c:a aac -y \"$env:RUNNER_TEMP/gsm-media-check.mp4\"\nif ($LASTEXITCODE -ne 0) { throw 'As\
+        \ ferramentas de mídia não conseguiram gerar o vídeo de validação' }\nwindeployqt --release --compiler-runtime\
+        \ --qmldir qml build/gsm-app-tests.exe\nif ($LASTEXITCODE -ne 0) { throw 'Não foi possível preparar o runtime\
+        \ de testes' }\n"
     - name: Windows UI, playback, trim, profile, OAuth and update tests
       run: ctest --test-dir build --output-on-failure -E gsm-windows-capture
       env:
@@ -199,42 +211,34 @@ jobs:
     - name: Report native capture and shortcut results
       if: always()
       shell: pwsh
-      run: 'Get-ChildItem build/*-result.txt -ErrorAction SilentlyContinue | ForEach-Object
-        { Get-Content $_.FullName }
+      run: 'Get-ChildItem build/*-result.txt -ErrorAction SilentlyContinue | ForEach-Object { Get-Content $_.FullName
+        }
 
         '
     - shell: pwsh
-      run: "New-Item -ItemType Directory -Force dist | Out-Null\nCopy-Item build/GSM.exe\
-        \ dist/\nCopy-Item vendor/windows-media/bin/ffmpeg.exe,vendor/windows-media/bin/ffprobe.exe\
-        \ dist/\nNew-Item -ItemType Directory -Force dist/media-sources,dist/media-licenses\
-        \ | Out-Null\nCopy-Item vendor/windows-media/sources/* dist/media-sources/\n\
-        Copy-Item vendor/windows-media/licenses/* dist/media-licenses/\nCopy-Item\
-        \ vendor/windows-media/BUILD-CONFIGURATION.txt dist/media-licenses/\nCopy-Item\
-        \ vendor/obs/bin/64bit/*.dll dist/ -Force\nforeach ($tool in @('obs-ffmpeg-mux.exe','obs-nvenc-test.exe','obs-qsv-test.exe','obs-amf-test.exe'))\
-        \ {\n  if (Test-Path \"vendor/obs/bin/64bit/$tool\") { Copy-Item \"vendor/obs/bin/64bit/$tool\"\
-        \ dist/ }\n}\nNew-Item -ItemType Directory -Force dist/obs-plugins/64bit |\
-        \ Out-Null\nforeach ($module in @('win-capture','win-wasapi','obs-ffmpeg','obs-nvenc','obs-qsv11','obs-amf','obs-x264'))\
-        \ {\n  Copy-Item \"vendor/obs/obs-plugins/64bit/$module.dll\" dist/obs-plugins/64bit/\
-        \ -ErrorAction SilentlyContinue\n}\n# Auxiliary files include encoder probe\
-        \ executables and capture hooks.\nCopy-Item vendor/obs/data dist/data -Recurse\n\
-        windeployqt --release --compiler-runtime --qmldir qml dist/GSM.exe\nif ($LASTEXITCODE\
-        \ -ne 0) { throw 'windeployqt falhou' }\n& \"$PWD/dist/ffmpeg.exe\" -version\n\
-        if ($LASTEXITCODE -ne 0) { throw 'FFmpeg incluído não abriu' }\n& \"$PWD/dist/ffprobe.exe\"\
-        \ -version\nif ($LASTEXITCODE -ne 0) { throw 'ffprobe incluído não abriu'\
-        \ }\n$env:QT_QPA_PLATFORM = 'offscreen'\n$env:QT_QUICK_BACKEND = 'software'\n\
-        $smoke = Start-Process -FilePath \"$PWD/dist/GSM.exe\" -ArgumentList '--smoke-test'\
-        \ -PassThru\nif (!$smoke.WaitForExit(30000)) { $smoke.Kill(); throw 'GSM não\
-        \ encerrou o smoke test' }\nif ($smoke.ExitCode -ne 0) { throw \"GSM não abriu\
-        \ corretamente: $($smoke.ExitCode)\" }\n$network = Start-Process -FilePath\
-        \ \"$PWD/dist/GSM.exe\" -ArgumentList '--network-self-test' -PassThru\nif\
-        \ (!$network.WaitForExit(60000)) { $network.Kill(); throw 'Validação HTTPS\
-        \ excedeu o tempo limite' }\nif ($network.ExitCode -ne 0) { throw 'O app empacotado\
-        \ não conseguiu validar HTTPS/Discord/canal de atualização' }\nCopy-Item README.md,\
-        \ LICENSE, THIRD_PARTY.md dist/\nCopy-Item packaging/licenses dist/licenses\
-        \ -Recurse\nCopy-Item docs dist/docs -Recurse\nCopy-Item vendor/obs-source/COPYING\
-        \ dist/OBS-COPYING.txt\nCopy-Item vendor/obs-source.tar.gz dist/OBS-31.0.4-Sources.tar.gz\n\
-        New-Item -ItemType Directory -Force dist/source | Out-Null\ngit archive --format=zip\
-        \ --output=dist/source/GSM-source.zip HEAD\nCompress-Archive dist/* dist/GSM-Windows-x64-0.16.2-alpha.zip\n"
+      run: "New-Item -ItemType Directory -Force dist | Out-Null\nCopy-Item build/GSM.exe dist/\nCopy-Item vendor/windows-media/bin/ffmpeg.exe,vendor/windows-media/bin/ffprobe.exe\
+        \ dist/\nNew-Item -ItemType Directory -Force dist/media-sources,dist/media-licenses | Out-Null\nCopy-Item\
+        \ vendor/windows-media/sources/* dist/media-sources/\nCopy-Item vendor/windows-media/licenses/* dist/media-licenses/\n\
+        Copy-Item vendor/windows-media/BUILD-CONFIGURATION.txt dist/media-licenses/\nCopy-Item vendor/obs/bin/64bit/*.dll\
+        \ dist/ -Force\nforeach ($tool in @('obs-ffmpeg-mux.exe','obs-nvenc-test.exe','obs-qsv-test.exe','obs-amf-test.exe'))\
+        \ {\n  if (Test-Path \"vendor/obs/bin/64bit/$tool\") { Copy-Item \"vendor/obs/bin/64bit/$tool\" dist/ }\n\
+        }\nNew-Item -ItemType Directory -Force dist/obs-plugins/64bit | Out-Null\nforeach ($module in @('win-capture','win-wasapi','obs-ffmpeg','obs-nvenc','obs-qsv11','obs-amf','obs-x264'))\
+        \ {\n  Copy-Item \"vendor/obs/obs-plugins/64bit/$module.dll\" dist/obs-plugins/64bit/ -ErrorAction SilentlyContinue\n\
+        }\n# Auxiliary files include encoder probe executables and capture hooks.\nCopy-Item vendor/obs/data dist/data\
+        \ -Recurse\nwindeployqt --release --compiler-runtime --qmldir qml dist/GSM.exe\nif ($LASTEXITCODE -ne 0)\
+        \ { throw 'windeployqt falhou' }\n& \"$PWD/dist/ffmpeg.exe\" -version\nif ($LASTEXITCODE -ne 0) { throw\
+        \ 'FFmpeg incluído não abriu' }\n& \"$PWD/dist/ffprobe.exe\" -version\nif ($LASTEXITCODE -ne 0) { throw\
+        \ 'ffprobe incluído não abriu' }\n$env:QT_QPA_PLATFORM = 'offscreen'\n$env:QT_QUICK_BACKEND = 'software'\n\
+        $smoke = Start-Process -FilePath \"$PWD/dist/GSM.exe\" -ArgumentList '--smoke-test' -PassThru\nif (!$smoke.WaitForExit(30000))\
+        \ { $smoke.Kill(); throw 'GSM não encerrou o smoke test' }\nif ($smoke.ExitCode -ne 0) { throw \"GSM não\
+        \ abriu corretamente: $($smoke.ExitCode)\" }\n$network = Start-Process -FilePath \"$PWD/dist/GSM.exe\" -ArgumentList\
+        \ '--network-self-test' -PassThru\nif (!$network.WaitForExit(60000)) { $network.Kill(); throw 'Validação\
+        \ HTTPS excedeu o tempo limite' }\nif ($network.ExitCode -ne 0) { throw 'O app empacotado não conseguiu\
+        \ validar HTTPS/Discord/canal de atualização' }\nCopy-Item README.md, LICENSE, THIRD_PARTY.md dist/\nCopy-Item\
+        \ packaging/licenses dist/licenses -Recurse\nCopy-Item docs dist/docs -Recurse\nCopy-Item vendor/obs-source/COPYING\
+        \ dist/OBS-COPYING.txt\nCopy-Item vendor/obs-source.tar.gz dist/OBS-31.0.4-Sources.tar.gz\nNew-Item -ItemType\
+        \ Directory -Force dist/source | Out-Null\ngit archive --format=zip --output=dist/source/GSM-source.zip\
+        \ HEAD\nCompress-Archive dist/* dist/GSM-Windows-x64-0.16.3-alpha.zip\n"
     - shell: pwsh
       run: 'choco install innosetup --no-progress -y
 
@@ -242,15 +246,13 @@ jobs:
 
         if ($LASTEXITCODE -ne 0) { throw ''Falha ao gerar instalador'' }
 
-        Get-ChildItem dist-installer/GSM-Setup-*.exe | ForEach-Object { Write-Host
-        (''GSM_RELEASE_ASSET '' + (Get-FileHash $_.FullName -Algorithm SHA256).Hash.ToLower()
-        + ''  '' + $_.Name) }
+        Get-ChildItem dist-installer/GSM-Setup-*.exe | ForEach-Object { Write-Host (''GSM_RELEASE_ASSET '' + (Get-FileHash
+        $_.FullName -Algorithm SHA256).Hash.ToLower() + ''  '' + $_.Name) }
 
         '
     - name: Verify generated installer and installed app
       shell: pwsh
-      run: '$installer = Get-ChildItem dist-installer/GSM-Setup-*.exe | Select-Object
-        -First 1
+      run: '$installer = Get-ChildItem dist-installer/GSM-Setup-*.exe | Select-Object -First 1
 
         if (!$installer) { throw ''Instalador não encontrado'' }
 
@@ -269,25 +271,21 @@ jobs:
         $old = Start-Process -FilePath $oldInstaller -ArgumentList ''/VERYSILENT'',''/SUPPRESSMSGBOXES'',''/NORESTART'',(''/DIR="''
         + $target + ''"'') -Wait -PassThru
 
-        if ($old.ExitCode -ne 0) { throw ''Falha ao preparar a versão anterior para
-        testar atualização'' }
+        if ($old.ExitCode -ne 0) { throw ''Falha ao preparar a versão anterior para testar atualização'' }
 
         $library = Join-Path $env:RUNNER_TEMP ''GSM user clips preserved''
 
         New-Item -ItemType Directory -Force $library | Out-Null
 
-        & "$PWD/dist/ffmpeg.exe" -v error -f lavfi -i color=red:s=320x180:r=30 -t
-        1 -c:v libx264 "$library/preserved.mp4"
+        & "$PWD/dist/ffmpeg.exe" -v error -f lavfi -i color=red:s=320x180:r=30 -t 1 -c:v libx264 "$library/preserved.mp4"
 
-        if ($LASTEXITCODE -ne 0) { throw ''Não foi possível criar o clipe de teste''
-        }
+        if ($LASTEXITCODE -ne 0) { throw ''Não foi possível criar o clipe de teste'' }
 
         $clipHash = (Get-FileHash "$library/preserved.mp4").Hash
 
         Add-Type -AssemblyName System.Security
 
-        $sessionRoot = Join-Path ([Environment]::GetFolderPath(''LocalApplicationData''))
-        ''GSM/GSM''
+        $sessionRoot = Join-Path ([Environment]::GetFolderPath(''LocalApplicationData'')) ''GSM/GSM''
 
         New-Item -ItemType Directory -Force $sessionRoot | Out-Null
 
@@ -303,89 +301,80 @@ jobs:
 
         New-Item -Path $config -Force | Out-Null
 
-        New-ItemProperty -Path $config -Name ''discordAutoConnect'' -Value ''true''
-        -PropertyType String -Force | Out-Null
+        New-ItemProperty -Path $config -Name ''discordAutoConnect'' -Value ''true'' -PropertyType String -Force
+        | Out-Null
 
-        New-ItemProperty -Path $config -Name ''onboardingComplete'' -Value ''true''
-        -PropertyType String -Force | Out-Null
+        New-ItemProperty -Path $config -Name ''onboardingComplete'' -Value ''true'' -PropertyType String -Force
+        | Out-Null
 
-        New-ItemProperty -Path $config -Name ''saveShortcut'' -Value ''Ctrl+Shift+F10''
-        -PropertyType String -Force | Out-Null
+        New-ItemProperty -Path $config -Name ''saveShortcut'' -Value ''Ctrl+Shift+F10'' -PropertyType String -Force
+        | Out-Null
 
-        New-ItemProperty -Path $config -Name ''clipsDirectory'' -Value $library -PropertyType
-        String -Force | Out-Null
+        New-ItemProperty -Path $config -Name ''clipsDirectory'' -Value $library -PropertyType String -Force | Out-Null
 
-        New-ItemProperty -Path $config -Name ''libraryDirectory'' -Value $library
-        -PropertyType String -Force | Out-Null
+        New-ItemProperty -Path $config -Name ''libraryDirectory'' -Value $library -PropertyType String -Force |
+        Out-Null
 
         New-Item -Path "$config/sharing" -Force | Out-Null
 
-        New-ItemProperty -Path "$config/sharing" -Name ''loginFlowVersion'' -Value
-        ''1'' -PropertyType String -Force | Out-Null
+        New-ItemProperty -Path "$config/sharing" -Name ''loginFlowVersion'' -Value ''1'' -PropertyType String -Force
+        | Out-Null
 
         New-Item -Path "$config/profile" -Force | Out-Null
 
-        New-ItemProperty -Path "$config/profile" -Name ''name'' -Value ''Perfil preservado''
-        -PropertyType String -Force | Out-Null
+        New-ItemProperty -Path "$config/profile" -Name ''name'' -Value ''Perfil preservado'' -PropertyType String
+        -Force | Out-Null
 
         $process = Start-Process -FilePath $installer.FullName -ArgumentList ''/VERYSILENT'',''/SUPPRESSMSGBOXES'',''/NORESTART'',(''/DIR="''
         + $target + ''"'') -Wait -PassThru
 
-        if ($process.ExitCode -ne 0) { throw "Instalador falhou: $($process.ExitCode)"
-        }
+        if ($process.ExitCode -ne 0) { throw "Instalador falhou: $($process.ExitCode)" }
 
-        if ((Get-FileHash $sessionFile).Hash -ne $sessionHash) { throw ''A atualização
-        alterou a sessão Discord protegida'' }
+        if ((Get-FileHash $sessionFile).Hash -ne $sessionHash) { throw ''A atualização alterou a sessão Discord
+        protegida'' }
 
-        if ((Get-FileHash "$library/preserved.mp4").Hash -ne $clipHash) { throw ''O
-        clipe foi alterado durante a atualização'' }
+        if ((Get-FileHash "$library/preserved.mp4").Hash -ne $clipHash) { throw ''O clipe foi alterado durante a
+        atualização'' }
 
         $saved = Get-ItemProperty $config
 
-        if ($saved.discordAutoConnect -ne ''true'' -or $saved.saveShortcut -ne ''Ctrl+Shift+F10''
-        -or $saved.onboardingComplete -ne ''true'' -or $saved.libraryDirectory -ne
-        $library) { throw ''A atualização alterou as preferências existentes'' }
-
-        if ((Get-ItemProperty "$config/profile").name -ne ''Perfil preservado'') {
-        throw ''A atualização perdeu o perfil local'' }
-
-        if (!(Test-Path "$target/GSM.exe")) { throw ''Instalador não produziu o executável''
+        if ($saved.discordAutoConnect -ne ''true'' -or $saved.saveShortcut -ne ''Ctrl+Shift+F10'' -or $saved.onboardingComplete
+        -ne ''true'' -or $saved.libraryDirectory -ne $library) { throw ''A atualização alterou as preferências existentes''
         }
+
+        if ((Get-ItemProperty "$config/profile").name -ne ''Perfil preservado'') { throw ''A atualização perdeu
+        o perfil local'' }
+
+        if (!(Test-Path "$target/GSM.exe")) { throw ''Instalador não produziu o executável'' }
 
         $versionFile = Join-Path $env:RUNNER_TEMP ''gsm-installed-version.txt''
 
-        $versionCheck = Start-Process -FilePath "$target/GSM.exe" -ArgumentList ''--version''
-        -Wait -PassThru -RedirectStandardOutput $versionFile
+        $versionCheck = Start-Process -FilePath "$target/GSM.exe" -ArgumentList ''--version'' -Wait -PassThru -RedirectStandardOutput
+        $versionFile
 
-        if ($versionCheck.ExitCode -ne 0 -or (Get-Content $versionFile -Raw).Trim()
-        -ne ''GSM 0.16.2-alpha'') { throw ''A revisão Windows instalada não corresponde
-        à correção'' }
+        if ($versionCheck.ExitCode -ne 0 -or (Get-Content $versionFile -Raw).Trim() -ne ''GSM 0.16.3-alpha'') {
+        throw ''A revisão Windows instalada não corresponde à correção'' }
 
         $env:QT_QPA_PLATFORM = ''offscreen''
 
         $env:QT_QUICK_BACKEND = ''software''
 
-        $smoke = Start-Process -FilePath "$target/GSM.exe" -ArgumentList ''--smoke-test''
-        -PassThru
+        $smoke = Start-Process -FilePath "$target/GSM.exe" -ArgumentList ''--smoke-test'' -PassThru
 
-        if (!$smoke.WaitForExit(30000)) { $smoke.Kill(); throw ''App instalado não
-        encerrou o smoke test'' }
+        if (!$smoke.WaitForExit(30000)) { $smoke.Kill(); throw ''App instalado não encerrou o smoke test'' }
 
-        if ($smoke.ExitCode -ne 0) { throw "App instalado falhou: $($smoke.ExitCode)"
-        }
+        if ($smoke.ExitCode -ne 0) { throw "App instalado falhou: $($smoke.ExitCode)" }
 
-        if (Test-Path $sessionFile) { throw ''A atualização não solicitou a nova autenticação
-        Discord'' }
+        if (Test-Path $sessionFile) { throw ''A atualização não solicitou a nova autenticação Discord'' }
 
-        if ((Get-ItemProperty $config).onboardingComplete -eq ''true'') { throw ''A
-        atualização não retornou ao login'' }
+        if ((Get-ItemProperty $config).onboardingComplete -eq ''true'') { throw ''A atualização não retornou ao
+        login'' }
 
-        if ((Get-ItemProperty "$config/sharing").loginFlowVersion -ne ''2'') { throw
-        ''Versão do fluxo de login incorreta'' }
+        if ((Get-ItemProperty "$config/sharing").loginFlowVersion -ne ''2'') { throw ''Versão do fluxo de login
+        incorreta'' }
 
-        if ((Get-FileHash "$library/preserved.mp4").Hash -ne $clipHash -or (Get-ItemProperty
-        $config).saveShortcut -ne ''Ctrl+Shift+F10'') { throw ''A migração alterou
-        clipes ou atalhos'' }
+        if ((Get-FileHash "$library/preserved.mp4").Hash -ne $clipHash -or (Get-ItemProperty $config).saveShortcut
+        -ne ''Ctrl+Shift+F10'') { throw ''A migração alterou clipes ou atalhos'' }
 
         '
     - uses: actions/upload-artifact@v4
@@ -398,13 +387,20 @@ jobs:
 
           source/build/*-result.txt'
         if-no-files-found: ignore
+    - name: Record exact validated desktop artifacts
+      run: python ../write-desktop-provenance.py --platform windows --request ../desktop-final-request.json --root
+        . --out dist-installer/desktop-windows-provenance.json
     - uses: actions/upload-artifact@v4
       with:
         name: gsm-desktop-windows-${{ github.run_id }}
-        retention-days: 1
+        retention-days: 7
         compression-level: 0
         if-no-files-found: error
-        path: source/dist-installer/GSM-Setup-0.16.2-alpha.exe
+        path: 'source/dist-installer/GSM-Setup-0.16.3-alpha.exe
+
+          source/dist-installer/desktop-windows-provenance.json
+
+          '
     timeout-minutes: 100
     defaults:
       run:

@@ -2,8 +2,10 @@
 import base64,hashlib,json,os,subprocess,sys,tarfile,tempfile,urllib.request,zipfile
 from pathlib import Path,PurePosixPath
 from urllib.parse import urlparse
+from android_build_config import validate_request, validate_mobile_source, validate_packaged_sound, write_source_provenance
 request=json.loads(Path(os.environ.get('GSM_ANDROID_REQUEST_FILE','android-build-request.json')).read_text())
 private=json.loads(Path('android-private-build.json').read_text())
+config=validate_request(request,json.loads(Path('android-update.json').read_text()))
 if sys.argv[1]=='fetch':
     if urlparse(private['source_url']).hostname!='codeload.github.com':raise ValueError('Unexpected source host')
     target=Path('source/mobile');target.mkdir(parents=True)
@@ -30,9 +32,11 @@ if sys.argv[1]=='fetch':
                     with tar.extractfile(entry) as src,out.open('wb') as dst:
                         while chunk:=src.read(1024*1024):dst.write(chunk)
                     out.chmod(entry.mode&0o777)
-    print('Verified mobile source extracted')
+    validate_mobile_source(target,config)
+    Path('android-build-provenance.json').write_text(json.dumps(write_source_provenance(target,request,config,os.environ),indent=2)+'\n')
+    print('Verified source version, native save sound and production provenance')
 elif sys.argv[1]=='sign':
-    sdk=Path(os.environ['ANDROID_HOME'])/'build-tools/36.0.0';candidate='source/mobile/android/app/build/outputs/apk/release/app-release.apk';output='GSM-Android-0.6.0-alpha.apk'
+    sdk=Path(os.environ['ANDROID_HOME'])/'build-tools/36.0.0';candidate='source/mobile/android/app/build/outputs/apk/release/app-release.apk';output=config['apk_name']
     with tempfile.TemporaryDirectory() as d:
         key=Path(d)/'release.jks';key.write_bytes(base64.b64decode(private['keystore_base64'],validate=True));key.chmod(0o600)
         env=dict(os.environ,GSM_ANDROID_SIGN_PASSWORD=private['store_password'])
@@ -40,9 +44,10 @@ elif sys.argv[1]=='sign':
     verified=subprocess.check_output([str(sdk/'apksigner'),'verify','--verbose','--print-certs',output],text=True)
     if request['certificate_sha256'] not in verified:raise ValueError('Unexpected signing certificate')
     manifest=subprocess.check_output([str(sdk/'aapt'),'dump','badging',output],text=True)
-    for token in ["name='app.gsm.mobile'","versionName='0.6.0'","versionCode='6'"]:
+    for token in ["name='app.gsm.mobile'",f"versionName='{config['version_name']}'",f"versionCode='{config['version_code']}'"]:
         if token not in manifest:raise ValueError('Unexpected Android manifest')
     with zipfile.ZipFile(output) as z:
+        validate_packaged_sound(z,config)
         if 'assets/index.android.bundle' not in z.namelist():raise ValueError('No offline JavaScript bundle')
         for abi in ['armeabi-v7a','arm64-v8a','x86_64']:
             if not any(n.startswith('lib/'+abi+'/') for n in z.namelist()):raise ValueError('Missing ABI')
@@ -52,7 +57,8 @@ elif sys.argv[1]=='sign':
         key=Path(d)/'release.jks';key.write_bytes(base64.b64decode(private['keystore_base64'],validate=True));key.chmod(0o600)
         env=dict(os.environ,GSM_ANDROID_SIGN_PASSWORD=private['store_password'])
         subprocess.run([str(sdk/'apksigner'),'sign','--ks',str(key),'--ks-key-alias',private['alias'],'--ks-pass','env:GSM_ANDROID_SIGN_PASSWORD','--key-pass','env:GSM_ANDROID_SIGN_PASSWORD','--out','GSM-Android-instrumentation.apk','source/mobile/android/app/build/outputs/apk/androidTest/release/app-release-androidTest.apk'],env=env,check=True)
-    manifest_feed={'versionName':'0.6.0','versionCode':6,'url':'https://github.com/Ainstem/GSM-downloads/releases/download/android-v0.6.0-alpha/'+output,'size':Path(output).stat().st_size,'sha256':digest,'notes':'Controle flutuante GSM compacto com três ações, duração personalizada de 15 segundos a 10 minutos, salvamento de replays longos otimizado e som de sucesso igual ao PC após confirmação. Qualidade de captura preservada. O desempenho varia conforme o aparelho; sem garantia universal de RAM ou FPS.'}
+    manifest_feed={'versionName':config['version_name'],'versionCode':config['version_code'],'url':'https://github.com/Ainstem/GSM-downloads/releases/download/'+config['release_tag']+'/'+output,'size':Path(output).stat().st_size,'sha256':digest,'notes':request['update_notes']}
     Path('android-update.json').write_text(json.dumps(manifest_feed,indent=2)+'\n')
+    provenance=json.loads(Path('android-build-provenance.json').read_text());provenance.update({'apk_name':output,'apk_sha256':digest,'apk_size':Path(output).stat().st_size});Path('android-build-provenance.json').write_text(json.dumps(provenance,indent=2)+'\n')
     Path('android-private-build.json').unlink();print('Release signature, package, native ABIs and embedded bundle verified. APK SHA256:',digest)
 else:raise ValueError('Unknown operation')
