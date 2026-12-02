@@ -1,21 +1,23 @@
 {
-  "version": "0.16.2-alpha",
-  "source_commit": "56eeec83ced8251bea0eda1980648568aba4ab12",
-  "source_sha256": "6a41a9f145fa75eae55dbe348999143a03623e6a975f8b6a647729e1fbe78720",
+  "source_commit": "d51c6f7d5996663b2a86a51c01b3ea78013b5b67",
+  "source_sha256": "a681f8fa3cb7cf3a5cf17f848120e2cf0611e1147a04f2a2f4b4fc6481c4cdc0",
+  "version": "0.16.3-alpha",
+  "request_id": "dec02-audio-orientation-login-resource-fixes",
+  "release_notes": "GSM 0.16.3 alpha \u2014 Linux e Windows\n\n- Capturas com \u00e1udio separado agora incluem uma faixa padr\u00e3o com jogo + microfone e mant\u00eam as faixas isoladas para edi\u00e7\u00e3o. O editor preserva essa organiza\u00e7\u00e3o.\n- Clipes antigos com duas faixas recebem uma c\u00f3pia compat\u00edvel no compartilhamento, sem recodificar o v\u00eddeo nem alterar o original. O preparo usa cache e permite cancelamento; o arraste de arquivos continua dispon\u00edvel.\n- A medi\u00e7\u00e3o distingue mem\u00f3ria privada do processo principal, auxiliares e soma residente. Compare a RAM privada do processo principal com a coluna Mem\u00f3ria do Gerenciador de Tarefas. A soma residente inclui p\u00e1ginas compartilhadas e todos os processos considerados, por isso difere.\n- Medi\u00e7\u00e3o de recursos pausa fora da p\u00e1gina Replay e ao minimizar. Captura Windows renderiza no tamanho de sa\u00edda selecionado, evitando uma superf\u00edcie nativa extra quando h\u00e1 redu\u00e7\u00e3o de resolu\u00e7\u00e3o, mantendo FPS e escala bic\u00fabica.\n- O editor evita gerar a forma de onda da faixa combinada que n\u00e3o \u00e9 exibida.\n- Login Discord identifica a mesma conta e biblioteca GSM no celular, preservando contas existentes; sem contatos ou mensagens Discord.\n\nAs redu\u00e7\u00f5es reais de RAM e GPU dependem da m\u00e1quina, GPU e captura selecionada. Esta revis\u00e3o n\u00e3o comprova um teto universal de 100\u2013150 MB com replay ativo. Qualidade, FPS e resolu\u00e7\u00e3o escolhidos s\u00e3o preservados.\n",
   "candidates": {
     "linux": {
-      "run_id": 46383975568,
-      "request_commit": "c89040c7aab50266ce33f013906f05f6aac77b99",
-      "source_commit": "b42b33ed7aaa7178fdfbc4f5922ea2f3360dc625",
-      "source_sha256": "b12b5922543fa71b87affc9f8ae6b36044368cd553d9e0348fd7277a2d328ccb",
-      "request_file": "desktop-final-request.json"
+      "run_id": 46855112423,
+      "request_commit": "e0e2e74471101f66fb80819b1a6eaba213e4dfa6",
+      "request_file": "desktop-final-request.json",
+      "source_commit": "d51c6f7d5996663b2a86a51c01b3ea78013b5b67",
+      "source_sha256": "a681f8fa3cb7cf3a5cf17f848120e2cf0611e1147a04f2a2f4b4fc6481c4cdc0"
     },
     "windows": {
-      "run_id": 46379055350,
-      "request_commit": "8a4f9bf2a62758e01dcea0edf7424721f8b9cc5a",
-      "source_commit": "56eeec83ced8251bea0eda1980648568aba4ab12",
-      "source_sha256": "6a41a9f145fa75eae55dbe348999143a03623e6a975f8b6a647729e1fbe78720",
-      "request_file": "desktop-final-request.json"
+      "run_id": 46855112423,
+      "request_commit": "e0e2e74471101f66fb80819b1a6eaba213e4dfa6",
+      "request_file": "desktop-final-request.json",
+      "source_commit": "d51c6f7d5996663b2a86a51c01b3ea78013b5b67",
+      "source_sha256": "a681f8fa3cb7cf3a5cf17f848120e2cf0611e1147a04f2a2f4b4fc6481c4cdc0"
     }
   }
 }
