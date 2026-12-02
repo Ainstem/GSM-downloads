@@ -20,7 +20,14 @@ def main():
     if repo!='Ainstem/GSM-downloads' or not re.fullmatch('[a-f0-9]{40}',revision):raise ValueError('Unexpected repository')
     headers={'Authorization':'Bearer '+os.environ['GH_TOKEN'],'Accept':'application/vnd.github+json','User-Agent':'GSM-Android-build'}
     def api(method,path,data=None):
-        with urllib.request.urlopen(urllib.request.Request('https://api.github.com/repos/'+repo+path,headers=headers,data=None if data is None else json.dumps(data).encode(),method=method),timeout=60) as f:return json.load(f)
+        # GitHub Contents updates on independent files can race at the branch
+        # head. Keep the exact expected blob SHA; only retry transient409s.
+        for attempt in range(5):
+            try:
+                with urllib.request.urlopen(urllib.request.Request('https://api.github.com/repos/'+repo+path,headers=headers,data=None if data is None else json.dumps(data).encode(),method=method),timeout=60) as f:return json.load(f)
+            except urllib.error.HTTPError as error:
+                if error.code!=409 or method!='PUT' or attempt==4:raise
+                time.sleep(1+attempt)
     key=rsa.generate_private_key(public_exponent=65537,key_size=4096)
     pem=key.public_key().public_bytes(serialization.Encoding.PEM,serialization.PublicFormat.SubjectPublicKeyInfo);fingerprint=hashlib.sha256(pem).hexdigest()
     value={'request_commit':revision,'run_id':os.environ['GITHUB_RUN_ID'],'key_sha256':fingerprint,'public_key':pem.decode()}
