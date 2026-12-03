@@ -2,7 +2,7 @@
 
 O GSM é um aplicativo de replay e clipes para Linux, Windows, Android e iPhone. Este repositório contém os canais públicos de distribuição. Os pacotes incluem os avisos de licença e fontes correspondentes.
 
-Versões disponíveis: [PC 0.16.3 alpha](https://github.com/Ainstem/GSM-downloads/releases/tag/v0.16.3-alpha), [Android 0.7.0 alpha](https://github.com/Ainstem/GSM-downloads/releases/tag/android-v0.7.0-alpha) e [iPhone 0.7.0 teste 2](https://github.com/Ainstem/GSM-downloads/releases/tag/ios-v0.7.0-test.2).
+Versões disponíveis: [PC 0.16.3 alpha](https://github.com/Ainstem/GSM-downloads/releases/tag/v0.16.3-alpha), [Android 0.7.1 alpha](https://github.com/Ainstem/GSM-downloads/releases/tag/android-v0.7.1-alpha) e [iPhone 0.7.1 teste 3](https://github.com/Ainstem/GSM-downloads/releases/tag/ios-v0.7.1-test.3).
 
 ## Instalar
 
@@ -14,11 +14,13 @@ Windows: execute `GSM-Setup-0.16.3-alpha.exe` e siga o instalador.
 
 ## Celular
 
-**Android:** baixe [GSM-Android-0.7.0-alpha.apk](https://github.com/Ainstem/GSM-downloads/releases/download/android-v0.7.0-alpha/GSM-Android-0.7.0-alpha.apk) e instale por cima da versão anterior. O certificado de assinatura foi preservado. O app também consulta o canal próprio em **Sobre e atualizações**.
+**Android:** baixe [GSM-Android-0.7.1-alpha.apk](https://github.com/Ainstem/GSM-downloads/releases/download/android-v0.7.1-alpha/GSM-Android-0.7.1-alpha.apk) e instale por cima da versão anterior. O certificado de assinatura foi preservado. O app também consulta o canal próprio em **Sobre e atualizações**.
 
-**iPhone:** baixe [GSM-iPhone-0.7.0-test.ipa](https://github.com/Ainstem/GSM-downloads/releases/download/ios-v0.7.0-test.2/GSM-iPhone-0.7.0-test.ipa) e atualize pelo mesmo SideStore/AltStore e conta Apple, mantendo as duas extensões. O IPA exige reassinatura e não instala diretamente pelo Safari. A assinatura gratuita normalmente precisa ser renovada a cada sete dias. Consulte as instruções anexadas à Release.
+**iPhone:** baixe [GSM-iPhone-0.7.1-test.ipa](https://github.com/Ainstem/GSM-downloads/releases/download/ios-v0.7.1-test.3/GSM-iPhone-0.7.1-test.ipa) e atualize pelo mesmo SideStore/AltStore e conta Apple, mantendo as duas extensões. O IPA exige reassinatura e não instala diretamente pelo Safari. A assinatura gratuita normalmente precisa ser renovada a cada sete dias. Consulte as instruções anexadas à Release.
 
-O replay móvel usa captura temporária e continua sujeito à autorização e ao indicador do sistema. Áudio de chamadas e conteúdo protegido podem não ser disponibilizados. No Android, clipes com orientações misturadas ficam preservados e concluem após parar o replay e voltar ao GSM, evitando outro encoder durante o jogo. O som confirma o arquivo finalizado.
+O replay móvel usa captura temporária e continua sujeito à autorização e ao indicador do sistema. Áudio de chamadas e conteúdo protegido podem não ser disponibilizados. Na 0.7.1, as novas capturas mantêm o formato inicial: a imagem gira dentro dele ao virar o aparelho, e quem assistir vira o celular para vê-la deitada. O salvamento copia o vídeo já comprimido, sem outra conversão de vídeo. No Android, a recuperação de um clipe antigo não bloqueia novos replays. O som confirma o arquivo finalizado.
+
+A personalização mobile agora permite escolher qualquer cor por HSV ou HEX e ajustar a aparência com controles contínuos. Fotos de fundo e presets usam referências ao armazenamento do app para sobreviver à troca de diretório em uma atualização. Instale por cima da versão anterior: desinstalar pode apagar os arquivos locais. O botão de captura de print foi retirado; imagens importadas continuam disponíveis.
 
 ## Atualizar
 
