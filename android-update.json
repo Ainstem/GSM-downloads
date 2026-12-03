@@ -1,8 +1,8 @@
 {
-  "versionName": "0.7.0",
-  "versionCode": 7,
-  "url": "https://github.com/Ainstem/GSM-downloads/releases/download/android-v0.7.0-alpha/GSM-Android-0.7.0-alpha.apk",
-  "size": 53474032,
-  "sha256": "869d1553928a35f0b279a306afc3fda3017cdc7256e3c484de2e4b14a56c7583",
-  "notes": "Som de salvamento, login GSM/Discord e captura com rota\u00e7\u00e3o corrigidos. Clipes com orienta\u00e7\u00f5es misturadas ficam preservados e concluem ap\u00f3s desativar o replay e voltar ao GSM. \u00c1udio de chamadas depende das restri\u00e7\u00f5es do Android."
+  "versionName": "0.7.1",
+  "versionCode": 8,
+  "url": "https://github.com/Ainstem/GSM-downloads/releases/download/android-v0.7.1-alpha/GSM-Android-0.7.1-alpha.apk",
+  "size": 53490416,
+  "sha256": "1853784cb15f4e7221c8eb4c92183827b73d2ef11d1406b61a7c7950385b02a3",
+  "notes": "Cores livres e sliders, fundos preservados ap\u00f3s atualizar e novas capturas com quadro fixo: vire o celular para assistir ao conte\u00fado deitado. Salvamento sem convers\u00e3o de orienta\u00e7\u00e3o e recupera\u00e7\u00e3o para uma falha antiga n\u00e3o bloquear novos replays. Removido o bot\u00e3o Print."
 }
