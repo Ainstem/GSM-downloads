@@ -144,8 +144,8 @@ jobs:
       continue-on-error: true
       working-directory: source/mobile
       run: 'xcrun swiftc -swift-version 5 -D GSM_REPLAY_STORE_TESTS -target "$(uname -m)-apple-macosx13.0" modules/gsm-capture/ios/ReplayStore.swift
-        modules/gsm-capture/ios/ReplayExporter.swift modules/gsm-capture/ios/CaptureEncodingProfile.swift modules/gsm-capture/ios/CaptureVideoCanvas.swift tests/native/replay-export.test.swift
-        -o /tmp/gsm-replay-export-tests
+        modules/gsm-capture/ios/ReplayExporter.swift modules/gsm-capture/ios/CaptureEncodingProfile.swift modules/gsm-capture/ios/CaptureVideoCanvas.swift
+        tests/native/replay-export.test.swift -o /tmp/gsm-replay-export-tests
 
         /tmp/gsm-replay-export-tests
 
@@ -331,8 +331,9 @@ jobs:
         \                if path.is_file():\n                    shutil.copy2(path, crashes / path.name)\nxcents\
         \ = Path('iphone-simulator-xcents')\nxcents.mkdir(exist_ok=True)\nfor path in Path('source/mobile/ios-sim-build').rglob('*.xcent*'):\n\
         \    if path.is_file():\n        shutil.copy2(path, xcents / (str(path.relative_to('source/mobile/ios-sim-build')).replace('/',\
-        \ '__')))\nprint('Collected simulator launch stderr, system log, generated entitlement files, and GSM crash\
-        \ reports where available')\nPYCODE"
+        \ '__')))\nevidence=Path('/tmp/gsm-replay-export-evidence')\nif evidence.is_dir():\n    shutil.copytree(evidence,Path('iphone-export-evidence'),dirs_exist_ok=True)\n\
+        print('Collected simulator launch stderr, system log, generated entitlement files, and GSM crash reports\
+        \ where available')\nPYCODE"
     - name: Keep lightweight iPhone interface evidence
       if: always()
       uses: actions/upload-artifact@v4
@@ -386,7 +387,11 @@ jobs:
 
           maestro-debug/**
 
-          maestro-output/**'
+          maestro-output/**
+
+          iphone-export-evidence/**
+
+          '
     - name: Require unchanged validated artifacts before release
       run: "python3 - <<'PYCODE'\nimport hashlib,json,os\nfrom pathlib import Path\nrequest=json.loads(Path('ios-build-request.json').read_text())\n\
         metadata=json.loads(Path(os.environ['GSM_IOS_METADATA_NAME']).read_text())\nassert metadata['artifact']==os.environ['GSM_IOS_IPA_NAME']\
