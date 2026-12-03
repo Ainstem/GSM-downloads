@@ -12,7 +12,7 @@ for attempt in range(5):
     if run('adb','shell','id','-u',check=False).stdout.strip()=='0':break
     time.sleep(1)
 assert run('adb','shell','id','-u').stdout.strip()=='0'
-run('adb','install','-r','GSM-Android-0.7.0-alpha.apk')
+run('adb','install','-r','GSM-Android-0.7.1-alpha.apk')
 run('adb','install','-r','-t','GSM-Android-instrumentation.apk')
 result=run('adb','shell','am','instrument','-w','-r','-e','class','app.gsm.mobile.CaptureOrientationDeviceTest','app.gsm.mobile.test/androidx.test.runner.AndroidJUnitRunner',check=False)
 Path('android-native-rotation-instrumentation.txt').write_text(result.stdout)
@@ -26,7 +26,7 @@ Path('android-native-logcat.txt').write_text(run('adb','logcat','-d','-s','GSM_C
 NATIVE_PRECHECK
 python3 verify-instrumentation-result.py android-native-rotation-instrumentation.txt
 adb shell pm clear app.gsm.mobile
-python source/mobile/tests/android_smoke.py GSM-Android-0.7.0-alpha.apk
+python source/mobile/tests/android_smoke.py GSM-Android-0.7.1-alpha.apk
 adb install -r -t GSM-Android-instrumentation.apk
 adb shell appops set app.gsm.mobile REQUEST_INSTALL_PACKAGES allow
 adb shell am instrument -w -r app.gsm.mobile.test/androidx.test.runner.AndroidJUnitRunner | tee android-update-instrumentation.txt

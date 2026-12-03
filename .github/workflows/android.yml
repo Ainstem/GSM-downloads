@@ -73,7 +73,7 @@ jobs:
         sudo udevadm trigger --name-match=kvm
 
         '
-    - name: Test navigation, decoded replay and print on Android
+    - name: Test navigation, decoded replay and recovery on Android
       uses: reactivecircus/android-emulator-runner@v2
       with:
         api-level: 35
@@ -96,7 +96,7 @@ jobs:
         if-no-files-found: ignore
         path: 'GSM-Android-instrumentation.apk
 
-          GSM-Android-0.7.0-alpha.apk
+          GSM-Android-0.7.1-alpha.apk
 
           SHA256SUMS-Android.txt
 
@@ -135,11 +135,11 @@ jobs:
         GH_TOKEN: ${{ github.token }}
       run: "python3 require-backend-capabilities.py\npython3 - <<'PYCODE'\nimport json\nfrom pathlib import Path\n\
         request=json.loads(Path('android-build-request.json').read_text())\nPath('android-release-notes.md').write_text(request['release_notes'])\n\
-        PYCODE\nif gh release view android-v0.7.0-alpha --repo \"$GITHUB_REPOSITORY\" >/dev/null 2>&1; then\n  echo\
-        \ 'Release already exists; refusing replacement.'\n  exit 1\nfi\ngh release create android-v0.7.0-alpha\
-        \ GSM-Android-0.7.0-alpha.apk SHA256SUMS-Android.txt android-update.json android-build-provenance.json \\\
-        \n  --repo \"$GITHUB_REPOSITORY\" --title 'GSM Android 0.7.0 alpha' --notes-file android-release-notes.md\
-        \ \\\n  --draft --prerelease --latest=false --target \"$GITHUB_SHA\"\ngh release edit android-v0.7.0-alpha\
+        PYCODE\nif gh release view android-v0.7.1-alpha --repo \"$GITHUB_REPOSITORY\" >/dev/null 2>&1; then\n  echo\
+        \ 'Release already exists; refusing replacement.'\n  exit 1\nfi\ngh release create android-v0.7.1-alpha\
+        \ GSM-Android-0.7.1-alpha.apk SHA256SUMS-Android.txt android-update.json android-build-provenance.json \\\
+        \n  --repo \"$GITHUB_REPOSITORY\" --title 'GSM Android 0.7.1 alpha' --notes-file android-release-notes.md\
+        \ \\\n  --draft --prerelease --latest=false --target \"$GITHUB_SHA\"\ngh release edit android-v0.7.1-alpha\
         \ --repo \"$GITHUB_REPOSITORY\" --draft=false --latest=false\npython3 publish-android-feed.py\n"
     - name: Remove transient signing material
       if: always()

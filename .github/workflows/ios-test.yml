@@ -144,7 +144,7 @@ jobs:
       continue-on-error: true
       working-directory: source/mobile
       run: 'xcrun swiftc -swift-version 5 -D GSM_REPLAY_STORE_TESTS -target "$(uname -m)-apple-macosx13.0" modules/gsm-capture/ios/ReplayStore.swift
-        modules/gsm-capture/ios/ReplayExporter.swift modules/gsm-capture/ios/CaptureEncodingProfile.swift tests/native/replay-export.test.swift
+        modules/gsm-capture/ios/ReplayExporter.swift modules/gsm-capture/ios/CaptureEncodingProfile.swift modules/gsm-capture/ios/CaptureVideoCanvas.swift tests/native/replay-export.test.swift
         -o /tmp/gsm-replay-export-tests
 
         /tmp/gsm-replay-export-tests
