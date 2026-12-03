@@ -1,10 +1,10 @@
 {
-  "source_commit": "38dca04e5ad56089c3a12c9a532868fb162cc2c5",
-  "source_sha256": "6acd3d7455bec4c9c9c8f0466873a6773f9a7e81d89276e6b6311e2ba7649730",
+  "source_commit": "0b3f389f461e45fed6ea027ccc758f0d4c6e814b",
+  "source_sha256": "480fc1a5f2cced93f8d24e49a54f51a02636b3744b4e791518ab2402b20950a7",
   "certificate_sha256": "ea397bc62e6186b95dd8ae1aeff51915300c08317d9caf426ab07bb6ebc4bfef",
   "version": "0.7.1-alpha",
   "versionCode": 8,
   "update_notes": "Cores livres e sliders, fundos preservados após atualizar e novas capturas com quadro fixo: vire o celular para assistir ao conteúdo deitado. Salvamento sem conversão de orientação e recuperação para uma falha antiga não bloquear novos replays. Removido o botão Print.",
   "release_notes": "GSM Android 0.7.1 alpha\n\n- Personalização com escolha livre de cor, entrada HEX e controles contínuos de transparência e intensidade da imagem.\n- Fotos de fundo e presets usam referências estáveis ao armazenamento local, com recuperação dos caminhos antigos quando os arquivos continuam no aparelho.\n- Correção da leitura de duração de MP4 produzidos pelo muxer Android, mantendo a validação de duração do replay.\n- Falhas ao finalizar um clipe deixam de impedir novas capturas. Os arquivos originais antigos pendentes são preservados e podem ser validados e publicados diretamente, com tentativa controlada.\n- As novas capturas mantêm o formato inicial. Ao virar a tela, a imagem gira dentro do quadro completo; para assistir deitada, vire o celular. A tela cheia mantém a orientação do arquivo.\n- Salvar novos replays copia o vídeo já comprimido, sem abrir outro encoder ou criar uma fila de conversão de orientação.\n- Removido o botão de captura de print. Imagens já salvas e importadas continuam disponíveis.\n\nInstale por cima sem apagar o GSM. O pacote mantém a assinatura anterior. A autorização e o indicador de captura são exigidos pelo Android; áudio de chamadas ou conteúdo protegido pode continuar indisponível. Desempenho e som precisam de validação no aparelho físico; não há teto universal de RAM ou garantia de impacto zero no jogo.\n",
-  "request_id": "dec03-canonical-native-recovery-receipt-r2"
+  "request_id": "dec03-release-build-metadata-r3"
 }

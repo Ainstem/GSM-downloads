@@ -1,11 +1,11 @@
 {
-  "source_commit": "85ff24243fc536618bb54e58afe78cda6f99c6e9",
-  "source_sha256": "bb61bc2aff2c9283f0791785707bcf45c4489dc23e4491aaa13e0acff9729e41",
+  "source_commit": "c30732237d55a3431508ccef8237a23da94c25de",
+  "source_sha256": "e746fce93f8719f7743124aa655a781ac9edf60e20faeeee8b636f175d4d71c5",
   "version": "0.7.1",
   "ios_build": "3",
   "minimum_ios": "18.0",
   "device": "iPhone14",
   "signing": "adhoc-for-AltStore-no-Apple-credentials",
   "release_notes": "GSM iPhone 0.7.1 teste 3\n\n- Correção dos fundos personalizados que podiam desaparecer após uma atualização: referências estáveis ao armazenamento e migração dos caminhos antigos quando as imagens ainda estão no aparelho.\n- Personalização com escolha livre de cor, entrada HEX e controles contínuos de transparência e intensidade da imagem.\n- As novas capturas mantêm o formato inicial. Ao virar a tela, a imagem gira dentro do quadro completo; para assistir deitada, vire o celular. A tela cheia mantém a orientação do arquivo.\n- Salvar novos replays copia o vídeo já comprimido, sem abrir outro encoder ou criar uma fila de conversão de orientação.\n- Segmentos antigos com formatos diferentes ainda podem usar a conversão de compatibilidade.\n- Removido o botão de captura de print. Imagens já salvas e importadas continuam disponíveis.\n\nAtualize por cima pelo mesmo SideStore/AltStore e pela mesma conta Apple, mantendo as duas extensões. A assinatura gratuita continua exigindo renovação periódica, normalmente em sete dias. O botão 7 DAYS renova a assinatura; importe o novo IPA para atualizar a versão. Use Wi-Fi e a VPN configurada para o SideStore.\n\nO iOS exige consentimento e indicador de captura para o replay. Chamadas e conteúdo protegido podem continuar indisponíveis. Testes automatizados não substituem som e desempenho no iPhone físico. O IPA exige reassinatura e não instala diretamente pelo Safari.\n",
-  "request_id": "dec03-individual-aac-packet-and-all-canvas-validation-r2"
+  "request_id": "dec03-matching-profile-canvas-references-r3"
 }
